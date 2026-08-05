@@ -1,0 +1,22 @@
+{
+  "database": {
+    "technology": "mysql",
+    "server": "localhost",
+    "port": 3306,
+    "schema": "legacy_automotive",
+    "username": "root",
+    "password": "CHANGE_ME",
+    "loadmethod": "file"
+  },
+  "tally": {
+    "server": "localhost",
+    "port": 9000,
+    "company": "LEGACY AUTOMOTIVE",
+    "definition": "tally-export-config.yaml",
+    "fromdate": "2025-06-01",
+    "todate": "2026-06-30",
+    "sync": "full",
+    "timeout": 300000,
+    "frequency": 0
+  }
+}

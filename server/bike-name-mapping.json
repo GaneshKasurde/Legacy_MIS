@@ -1,0 +1,696 @@
+{
+  "mappings": {
+    "Meteor 350 Supernova-Black": {
+      "model": "Meteor 350",
+      "variant": "Supernova Black",
+      "images": {
+        "name": "Supernova Black",
+        "studio": "/images/meteor_350_supernova_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Bullet 350 - Battalion Black": {
+      "model": "Bullet 350",
+      "variant": "Battalion Black",
+      "images": {
+        "name": "Battalion Black",
+        "studio": "/images/bullet_350_battalion_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "HUNTER 350 Tokyo Black": {
+      "model": "Hunter 350",
+      "variant": "Tokyo Black",
+      "images": {
+        "name": "Tokyo Black",
+        "studio": "/images/hunter_350_tokyo_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350-Medallion Bronze": {
+      "model": "Classic 350",
+      "variant": "Medallion Bronze",
+      "images": {
+        "name": "Medallion Bronze",
+        "studio": "/images/classic_350_medallion_bronze-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350 Stealth Black": {
+      "model": "Classic 350",
+      "variant": "Stealth Black",
+      "images": {
+        "name": "Stealth Black",
+        "studio": "/images/classic_350_stealth_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Hunter 350 Rio White": {
+      "model": "Hunter 350",
+      "variant": "Rio White",
+      "images": {
+        "name": "Rio White",
+        "studio": "/images/hunter_350_rio_white-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Meteor 350 Stellar- Marine Blue": {
+      "model": "Meteor 350",
+      "variant": "Stellar Marine Blue",
+      "images": {
+        "name": "Stellar Marine Blue",
+        "studio": "/images/meteor_350_stellar_marine_blue-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GOAN CLASSIC 350 RAVE RED": {
+      "model": "Goan Classic 350",
+      "variant": "Rave Red",
+      "images": {
+        "name": "Rave Red",
+        "studio": "/images/goan_classic_350_rave_red-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "HUNTER 350-REBEL BLUE": {
+      "model": "Hunter 350",
+      "variant": "Rebel Blue",
+      "images": {
+        "name": "Rebel Blue",
+        "studio": "/images/hunter_350_rebel_blue-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350 Emerald Grey": {
+      "model": "Classic 350",
+      "variant": "Emerald Grey",
+      "images": {
+        "name": "Emerald Grey",
+        "studio": "/images/classic_350_emerald_grey-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "METEOR 350 STELLAR MATT GREY": {
+      "model": "Meteor 350",
+      "variant": "Stellar Matte Grey",
+      "images": {
+        "name": "Stellar Matte Grey",
+        "studio": "/images/meteor_350_stellar_matte_grey-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350 Gun Grey": {
+      "model": "Classic 350",
+      "variant": "Gun Grey",
+      "images": {
+        "name": "Gun Grey",
+        "studio": "/images/classic_350_gun_grey-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "CONTINENTAL GT 650 MR.CLEAN": {
+      "model": "Continental GT 650",
+      "variant": "Mr Clean",
+      "images": {
+        "name": "Mr Clean",
+        "studio": "/images/continental_gt_650_mr_clean-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Goanc Classic 350 Trip Teal Green": {
+      "model": "Goan Classic 350",
+      "variant": "Trip Teal Green",
+      "images": {
+        "name": "Trip Teal Green",
+        "studio": "/images/goan_classic_350_trip_teal_green-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Hunter 350 Graphite Gr": {
+      "model": "Hunter 350",
+      "variant": "Graphite Grey",
+      "images": {
+        "name": "Graphite Grey",
+        "studio": "/images/hunter_350_graphite_grey-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "HIMALAYAN KAMET WHITE C24": {
+      "model": "Himalayan",
+      "variant": "Kamet White",
+      "images": {
+        "name": "Kamet White",
+        "studio": "/images/himalayan_kamet_white-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Meteor 350 Aurora Red": {
+      "model": "Meteor 350",
+      "variant": "Aurora Red",
+      "images": {
+        "name": "Aurora Red",
+        "studio": "/images/meteor_350_aurora_red-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Himalayan Kamet White": {
+      "model": "Himalayan",
+      "variant": "Kamet White",
+      "images": {
+        "name": "Kamet White",
+        "studio": "/images/himalayan_kamet_white-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Meteor 350 Fireball Grey": {
+      "model": "Meteor 350",
+      "variant": "Fireball Grey",
+      "images": {
+        "name": "Fireball Grey",
+        "studio": "/images/meteor_350_fireball_grey-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Hunter 350 Dapper Gray": {
+      "model": "Hunter 350",
+      "variant": "Dapper Gray",
+      "images": {
+        "name": "Dapper Gray",
+        "studio": "/images/hunter_350_dapper_gray-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Meteor 350 Fireball Orange": {
+      "model": "Meteor 350",
+      "variant": "Fireball Orange",
+      "images": {
+        "name": "Fireball Orange",
+        "studio": "/images/meteor_350_fireball_orange-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Hunter 350 Rio White C6": {
+      "model": "Hunter 350",
+      "variant": "Rio White",
+      "images": {
+        "name": "Rio White",
+        "studio": "/images/hunter_350_rio_white-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Himalayan Kaza Brown": {
+      "model": "Himalayan",
+      "variant": "Kaza Brown",
+      "images": {
+        "name": "Kaza Brown",
+        "studio": "/images/himalayan_kaza_brown-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Super Meteor 650 Astral": {
+      "model": "Super Meteor 650",
+      "variant": "Astral",
+      "images": {
+        "name": "Astral",
+        "studio": "/images/super_meteor_650_astral-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Bullet 350 Mid-Standard Black": {
+      "model": "Bullet 350",
+      "variant": "Mid Standard Black",
+      "images": {
+        "name": "Mid Standard Black",
+        "studio": "/images/bullet_350_mid_standard_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 650 Twin Black": {
+      "model": "Classic 650",
+      "variant": "Twin Black",
+      "images": {
+        "name": "Twin Black",
+        "studio": "/images/classic_650_twin_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350 Jodhpur Blue": {
+      "model": "Classic 350",
+      "variant": "Jodhpur Blue",
+      "images": {
+        "name": "Jodhpur Blue",
+        "studio": "/images/classic_350_jodhpur_blue-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "INTERCEPTOR BEAR 650-GLDN SHDW BLACK": {
+      "model": "Interceptor Bear 650",
+      "variant": "Golden Shadow Black",
+      "images": {
+        "name": "Golden Shadow Black",
+        "studio": "/images/interceptor_bear_650_golden_shadow_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350 Redditch - Red": {
+      "model": "Classic 350",
+      "variant": "Redditch Red",
+      "images": {
+        "name": "Redditch Red",
+        "studio": "/images/classic_350_redditch_red-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350 Halcyon Black": {
+      "model": "Classic 350",
+      "variant": "Halcyon Black",
+      "images": {
+        "name": "Halcyon Black",
+        "studio": "/images/classic_350_halcyon_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "METEOR 350 SUNDOWNER ORANGE": {
+      "model": "Meteor 350",
+      "variant": "Sundowner Orange",
+      "images": {
+        "name": "Sundowner Orange",
+        "studio": "/images/meteor_350_sundowner_orange-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "HUNTER 350-LONDON RED": {
+      "model": "Hunter 350",
+      "variant": "London Red",
+      "images": {
+        "name": "London Red",
+        "studio": "/images/hunter_350_london_red-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Scram 440 Force Teal NT": {
+      "model": "Scram 440",
+      "variant": "Force Teal",
+      "images": {
+        "name": "Force Teal",
+        "studio": "/images/scram_440_force_teal-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Bullet 350 Mid-THE Standard Black": {
+      "model": "Bullet 350",
+      "variant": "Standard Black",
+      "images": {
+        "name": "Standard Black",
+        "studio": "/images/bullet_350_standard_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Bullet 350 Top- Black Gold": {
+      "model": "Bullet 350",
+      "variant": "Black Gold",
+      "images": {
+        "name": "Black Gold",
+        "studio": "/images/bullet_350_black_gold-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Scram 440 Trial Blue": {
+      "model": "Scram 440",
+      "variant": "Trial Blue",
+      "images": {
+        "name": "Trial Blue",
+        "studio": "/images/scram_440_trial_blue-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "HIMALAYAN, MANA BLACK": {
+      "model": "Himalayan",
+      "variant": "Mana Black",
+      "images": {
+        "name": "Mana Black",
+        "studio": "/images/Himalayan_mana_black.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "INTERCEPTOR 650 BLACK Ray": {
+      "model": "Interceptor 650",
+      "variant": "Black Ray",
+      "images": {
+        "name": "Black Ray",
+        "studio": "/images/interceptor_650_black_ray-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Himalayan Hanle Black": {
+      "model": "Himalayan",
+      "variant": "Hanle Black",
+      "images": {
+        "name": "Hanle Black",
+        "studio": "/images/himalayan_hanle_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "CLASSIC 350 EMERALD GREEN": {
+      "model": "Classic 350",
+      "variant": "Emerald Green",
+      "images": {
+        "name": "Emerald Green",
+        "studio": "/images/classic_350_emerald_green-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Interceptor 650 Barcelo": {
+      "model": "Interceptor 650",
+      "variant": "Barcelona",
+      "images": {
+        "name": "Barcelona",
+        "studio": "/images/Interceptor%20650%20Barcelona.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 650 Twin Vallam": {
+      "model": "Classic 650",
+      "variant": "Twin Vallam",
+      "images": {
+        "name": "Twin Vallam",
+        "studio": "/images/classic_650_twin_vallam-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "SCRAM 440 FORCE GREY C2": {
+      "model": "Scram 440",
+      "variant": "Force Grey",
+      "images": {
+        "name": "Force Grey",
+        "studio": "/images/scram_440_force_grey-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350-Commando Sand": {
+      "model": "Classic 350",
+      "variant": "Commando Sand",
+      "images": {
+        "name": "Commando Sand",
+        "studio": "/images/classic_350_commando_sand-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "CONTINENTAL GT 650 ROCKER RED": {
+      "model": "Continental GT 650",
+      "variant": "Rocker Red",
+      "images": {
+        "name": "Rocker Red",
+        "studio": "/images/continental_gt_650_rocker_red-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GUERRILLA 450 PLAYA BLACK": {
+      "model": "Guerrilla 450",
+      "variant": "Playa Black",
+      "images": {
+        "name": "Playa Black",
+        "studio": "/images/guerrilla_450_playa_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GUERRILLA 450 BRAVA BLUE C11": {
+      "model": "Guerrilla 450",
+      "variant": "Brava Blue",
+      "images": {
+        "name": "Brava Blue",
+        "studio": "/images/guerrilla_450_brava_blue-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "INTERCEPTOR 650 SUNSETSTRIP": {
+      "model": "Interceptor 650",
+      "variant": "Sunset Strip",
+      "images": {
+        "name": "Sunset Strip",
+        "studio": "/images/interceptor_650_sunset_strip-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Meteor 350 Aurora Retro Green": {
+      "model": "Meteor 350",
+      "variant": "Aurora Retro Green",
+      "images": {
+        "name": "Aurora Retro Green",
+        "studio": "/images/meteor_350_aurora_retro_green-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Hunter 350  Mumbai Yellow": {
+      "model": "Hunter 350",
+      "variant": "Mumbai Yellow",
+      "images": {
+        "name": "Mumbai Yellow",
+        "studio": "/images/hunter_350_mumbai_yellow-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "BULLET 350 MILITARY BLACK": {
+      "model": "Bullet 350",
+      "variant": "Military Black",
+      "images": {
+        "name": "Military Black",
+        "studio": "/images/bullet_350_military_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Hunter 350 Tarmac Black": {
+      "model": "Hunter 350",
+      "variant": "Tarmac Black",
+      "images": {
+        "name": "Tarmac Black",
+        "studio": "/images/hunter_350_tarmac_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "BULLET 350 THE STANDARD BLACK": {
+      "model": "Bullet 350",
+      "variant": "Standard Black",
+      "images": {
+        "name": "Standard Black",
+        "studio": "/images/bullet_350_standard_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GUERRILLA 450 SHADOW ASH GREEN": {
+      "model": "Guerrilla 450",
+      "variant": "Shadow Ash Green",
+      "images": {
+        "name": "Shadow Ash Green",
+        "studio": "/images/guerrilla_450_shadow_ash_green-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "SUPER METEOR ASTRAL-BLACK": {
+      "model": "Super Meteor 650",
+      "variant": "Astral",
+      "images": {
+        "name": "Astral",
+        "studio": "/images/super_meteor_650_astral-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GUERRILLA 450 APEX BLACK": {
+      "model": "Guerrilla 450",
+      "variant": "Apex Black",
+      "images": {
+        "name": "Apex Black",
+        "studio": "/images/guerrilla_450_apex_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350-Madras Red": {
+      "model": "Classic 350",
+      "variant": "Madras Red",
+      "images": {
+        "name": "Madras Red",
+        "studio": "/images/classic_350_madras_red-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GOAN CLASSIC 350 TRIP TEAL GREEN C2": {
+      "model": "Goan Classic 350",
+      "variant": "Trip Teal Green",
+      "images": {
+        "name": "Trip Teal Green",
+        "studio": "/images/goan_classic_350_trip_teal_green-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "HUNTER 350 Moonshot White": {
+      "model": "Hunter 350",
+      "variant": "Moonshot White",
+      "images": {
+        "name": "Moonshot White",
+        "studio": "/images/hunter_350_moonshot_white-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "CONTINENTAL GT 650 Sliptream Blue": {
+      "model": "Continental GT 650",
+      "variant": "Slipstream Blue",
+      "images": {
+        "name": "Slipstream Blue",
+        "studio": "/images/continental_gt_650_slipstream_blue-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "SUPER METEOR 650 INTERSTELLAR GREEN C22": {
+      "model": "Super Meteor 650",
+      "variant": "Interstellar Green",
+      "images": {
+        "name": "Interstellar Green",
+        "studio": "/images/super_meteor_650_interstellar_green-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "INTERCEPTOR 650 MARK 2": {
+      "model": "Interceptor 650",
+      "variant": "Mark 2",
+      "images": {
+        "name": "Mark 2",
+        "studio": "/images/interceptor_650_mark_2-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Shotgun 650 Stencil White": {
+      "model": "Shotgun 650",
+      "variant": "Stencil White",
+      "images": {
+        "name": "Stencil White",
+        "studio": "/images/shotgun_650_stencil_white-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GUERRILLA 450TWILIGHT BLUE C11": {
+      "model": "Guerrilla 450",
+      "variant": "Twilight Blue",
+      "images": {
+        "name": "Twilight Blue",
+        "studio": "/images/guerrilla_450_twilight_blue-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Classic 350-Medallion Bronze C8": {
+      "model": "Classic 350",
+      "variant": "Medallion Bronze",
+      "images": {
+        "name": "Medallion Bronze",
+        "studio": "/images/classic_350_medallion_bronze-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GUERRILLA 450 SHADOW ASH GREEN C11": {
+      "model": "Guerrilla 450",
+      "variant": "Shadow Ash Green",
+      "images": {
+        "name": "Shadow Ash Green",
+        "studio": "/images/guerrilla_450_shadow_ash_green-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "SUPER METEOR 650 ASTRAL BLACK C22": {
+      "model": "Super Meteor 650",
+      "variant": "Astral",
+      "images": {
+        "name": "Astral",
+        "studio": "/images/super_meteor_650_astral-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "Himalayan Kamet White C23": {
+      "model": "Himalayan",
+      "variant": "Kamet White",
+      "images": {
+        "name": "Kamet White",
+        "studio": "/images/himalayan_kamet_white-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    },
+    "GUERRILLA 450APEX BLACK C11": {
+      "model": "Guerrilla 450",
+      "variant": "Apex Black",
+      "images": {
+        "name": "Apex Black",
+        "studio": "/images/guerrilla_450_apex_black-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "auto"
+    }
+  },
+  "unmatched": [],
+  "_auto_matched": true
+}
