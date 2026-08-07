@@ -7063,7 +7063,7 @@ async function authLogout() {
     showLogin();
 }
 
-function computeFingerprint() {
+async function computeFingerprint() {
     try {
         let canvas = document.createElement('canvas');
         canvas.width = 220; canvas.height = 30;
