@@ -1004,21 +1004,18 @@ td.neg { color:var(--error); }
 .sec-row .sec-btn { padding:5px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card); color:var(--text2); font-size:12px; cursor:pointer; }
 .sec-row .sec-btn:hover { color:var(--error); border-color:var(--error); }
 
-/* ── Watermark + anti-screenshot ── */
-#wmOverlay { position:fixed; inset:0; z-index:9990; pointer-events:none; overflow:hidden; display:none; }
-#wmOverlay.visible { display:block; }
-.wm-cell { position:absolute; font-size:16px; font-weight:600; color:rgba(127,127,127,.12); white-space:nowrap; user-select:none; -webkit-user-select:none; pointer-events:none; }
-body.screen-blur .main-content, body.screen-blur #appLayout { filter:blur(14px) saturate(.7); transition:filter .2s; }
-body.guard-blank > *:not(#guardModal) { visibility:hidden !important; }
-body.guard-blank { background:var(--bg); }
-#guardModal { position:fixed; inset:0; z-index:10050; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.72); padding:20px; }
-#guardModal.visible { display:flex; }
-#guardModal .gm-card { background:#7F1D1D; border:2px solid #FCA5A5; border-radius:14px; padding:34px 40px; max-width:480px; text-align:center; box-shadow:0 18px 60px rgba(0,0,0,.5); }
-#guardModal .gm-icon { font-size:44px; margin-bottom:12px; }
-#guardModal h2 { margin:0 0 12px; color:#FEF2F2; font-size:20px; }
-#guardModal p { margin:0 0 6px; color:#FECACA; font-size:14px; line-height:1.55; }
-#guardModal .gm-btn { margin-top:18px; padding:9px 26px; background:#FCA5A5; color:#7F1D1D; border:none; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; }
-#guardModal .gm-btn:hover { background:#FED7D7; }
+/* ── Anti-screenshot ── */
+#guardModal { position:fixed; top:24px; left:50%; transform:translateX(-50%) translateY(-200%); z-index:10050; padding:18px 24px; max-width:480px; text-align:center; transition:transform .35s ease; box-sizing:border-box; }
+#guardModal.visible { transform:translateX(-50%) translateY(0); }
+#guardModal .gm-card { background:var(--card); border:1px solid var(--warn-border); border-left:4px solid var(--warn); border-radius:12px; padding:18px 26px; box-shadow:0 14px 44px rgba(0,0,0,.28); text-align:center; }
+#guardModal .gm-icon { font-size:30px; margin-bottom:6px; }
+#guardModal h2 { margin:0 0 8px; color:var(--warn); font-size:16px; }
+#guardModal p { margin:0 0 4px; color:var(--text2); font-size:13px; line-height:1.5; }
+#guardModal .gm-attempt { font-size:12px; color:var(--text3, #94A3B8); margin-top:6px; }
+#guardModal .gm-btn { margin-top:12px; padding:7px 22px; background:var(--accent); color:#fff; border:none; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; }
+#guardModal .gm-btn:hover { filter:brightness(1.08); }
+#guardModal.locked .gm-card { border-color:var(--error); border-left-color:var(--error); }
+#guardModal.locked h2 { color:var(--error); }
 body { -webkit-user-select:none; -moz-user-select:none; user-select:none; }
 img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto; }
 ::selection { background:transparent; }
@@ -1048,16 +1045,13 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
   </div>
 </div>
 
-<!-- WATERMARK OVERLAY -->
-<div id="wmOverlay"></div>
-
-<!-- SCREENSHOT WARNING MODAL -->
+<!-- SCREENSHOT WARNING POPUP -->
 <div id="guardModal">
   <div class="gm-card">
     <div class="gm-icon">&#9888;&#65039;</div>
-    <h2>Screenshot attempt blocked</h2>
-    <p id="guardModalMsg">Don't take screenshots of this dashboard.</p>
-    <p id="guardModalNote">You are being signed out. Re-login with your OTP code to continue.</p>
+    <h2 id="guardModalTitle">Don't take screenshots</h2>
+    <p id="guardModalMsg">Screenshots and printing are not allowed on this dashboard.</p>
+    <p class="gm-attempt" id="guardModalAttempt"></p>
     <button class="gm-btn" onclick="dismissGuardModal()">OK</button>
   </div>
 </div>
@@ -2071,10 +2065,11 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
 
     <!-- SECURITY (cloud) -->
     <div class="page-content hidden" id="page-security">
+      <div id="secAlertBanner" class="hidden" style="display:none;padding:12px 16px;border:1px solid var(--error-border);background:var(--error-bg);color:var(--error);border-radius:10px;font-size:13px;font-weight:600;margin-bottom:16px"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
         <div>
           <h2 class="page-title" style="margin:0;font-size:20px">Security</h2>
-          <p style="font-size:13px;color:var(--text2);margin:4px 0 0 0">Manage sign-ins and review device history.</p>
+          <p style="font-size:13px;color:var(--text2);margin:4px 0 0 0">Manage sign-ins, review device history, and monitor screenshot attempts.</p>
         </div>
         <button class="btn-secondary" style="font-size:12px;padding:8px 14px;cursor:pointer" onclick="secLogoutAll()">Sign out all other devices</button>
       </div>
@@ -2083,7 +2078,7 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
         <h3>Active sessions</h3>
         <div style="overflow-x:auto">
           <table class="sec-table">
-            <thead><tr><th>Device</th><th>IP</th><th>Last seen</th><th>Signed in</th><th></th></tr></thead>
+            <thead><tr><th>User</th><th>Device</th><th>IP</th><th>Last seen</th><th>Signed in</th><th></th></tr></thead>
             <tbody id="secSessionsBody"></tbody>
           </table>
         </div>
@@ -2093,7 +2088,7 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
         <h3>Sign-in history <span id="secLoginCount" style="font-size:12px;color:var(--text2);font-weight:400"></span></h3>
         <div style="overflow-x:auto">
           <table class="sec-table">
-            <thead><tr><th>Device</th><th>IP</th><th>Time</th><th>Status</th></tr></thead>
+            <thead><tr><th>User</th><th>Device</th><th>IP</th><th>Time</th><th>Status</th></tr></thead>
             <tbody id="secLoginsBody"></tbody>
           </table>
         </div>
@@ -2191,6 +2186,7 @@ const PAGE_LABELS = {
 };
 
 function switchPage(page) {
+  if (page === 'security' && (!AUTH.user || AUTH.user.role !== 'superadmin')) page = 'dashboard';
   document.querySelectorAll('.page-content').forEach(p => p.classList.add('hidden'));
   document.getElementById('page-'+page).classList.remove('hidden');
   document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
@@ -3785,6 +3781,9 @@ const GST_FILES = {
 
 function escHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escH(s) {
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
 /* ===== ITEMS WISE ===== */
@@ -6967,9 +6966,9 @@ function showApp() {
     switchPage('dashboard');
     let lb = document.getElementById('logoutBtn');
     if (lb) lb.style.display = 'flex';
-    let wm = document.getElementById('wmOverlay');
-    if (wm) wm.classList.add('visible');
-    startWatermark();
+    let sec = document.getElementById('secMenuItem');
+    let isAdmin = AUTH.user && AUTH.user.role === 'superadmin';
+    if (sec) sec.style.display = isAdmin ? '' : 'none';
     startDeterrents();
 }
 
@@ -7087,11 +7086,10 @@ async function authLogout() {
     try { await fetch('/api/logout', { method: 'POST' }); } catch {}
     AUTH.authenticated = false;
     AUTH.user = null;
-    let wm = document.getElementById('wmOverlay');
-    if (wm) wm.classList.remove('visible');
     let lb = document.getElementById('logoutBtn');
     if (lb) lb.style.display = 'none';
     stopDeterrents();
+    guardAttempts = 0;
     showLogin();
 }
 
@@ -7121,6 +7119,14 @@ async function computeFingerprint() {
 }
 
 /* ── Security page ── */
+function fmtDate(v) {
+    if (!v) return '—';
+    try {
+        let d = new Date(v);
+        if (isNaN(d.getTime())) return '—';
+        return d.toLocaleString();
+    } catch (e) { return '—'; }
+}
 async function loadSecurityPage() {
     try {
         let [s, l, g] = await Promise.all([
@@ -7131,12 +7137,11 @@ async function loadSecurityPage() {
         let sb = document.getElementById('secSessionsBody');
         sb.innerHTML = '';
         if (!s.sessions || !s.sessions.length) {
-            sb.innerHTML = '<tr><td colspan="5" style="color:var(--text2)">No active sessions.</td></tr>';
+            sb.innerHTML = '<tr><td colspan="6" style="color:var(--text2)">No active sessions.</td></tr>';
         } else {
             s.sessions.forEach(sess => {
-                let exp = new Date(sess.expires).getTime();
-                let expiring = exp > Date.now() ? 'now' : 'old';
-                sb.innerHTML += '<tr class="sec-row"><td>' + escH(sess.device || 'Unknown') + '</td><td>' + escH(sess.ip || '—') + '</td><td>' + (sess.lastSeen ? new Date(sess.lastSeen).toLocaleString() : '—') + '</td><td>' + (sess.created ? new Date(sess.created).toLocaleString() : '—') + '</td><td><button class="sec-btn" onclick="secRevoke(\'' + escH(sess.token) + '\')">Sign out</button></td></tr>';
+                let who = (sess.name || '') ? escH(sess.name) + ' <span style="color:var(--text2);font-size:12px">' + escH(sess.email || '') + '</span>' : (escH(sess.email || 'Unknown'));
+                sb.innerHTML += '<tr class="sec-row"><td>' + who + '</td><td>' + escH(sess.device || 'Unknown') + '</td><td>' + escH(sess.ip || '—') + '</td><td>' + fmtDate(sess.lastSeen) + '</td><td>' + fmtDate(sess.created) + '</td><td><button class="sec-btn" onclick="secRevoke(\'' + escH(sess.token) + '\')">Sign out</button></td></tr>';
             });
         }
         let lb = document.getElementById('secLoginsBody');
@@ -7144,12 +7149,12 @@ async function loadSecurityPage() {
         let cnt = document.getElementById('secLoginCount');
         if (cnt) cnt.textContent = l.count ? ('— ' + l.count + ' successful sign-in' + (l.count === 1 ? '' : 's')) : '';
         if (!l.logins || !l.logins.length) {
-            lb.innerHTML = '<tr><td colspan="4" style="color:var(--text2)">No sign-in history yet.</td></tr>';
+            lb.innerHTML = '<tr><td colspan="5" style="color:var(--text2)">No sign-in history yet.</td></tr>';
         } else {
             l.logins.forEach(ln => {
                 let cls = ln.success ? 'now' : 'fail';
                 let txt = ln.success ? 'Success' : 'Failed';
-                lb.innerHTML += '<tr><td>' + escH(ln.device_label || 'Unknown') + '</td><td>' + escH(ln.ip || '—') + '</td><td>' + new Date(ln.created_at).toLocaleString() + '</td><td><span class="sec-badge ' + cls + '">' + txt + '</span></td></tr>';
+                lb.innerHTML += '<tr><td>' + escH(ln.email || '—') + '</td><td>' + escH(ln.device_label || 'Unknown') + '</td><td>' + escH(ln.ip || '—') + '</td><td>' + fmtDate(ln.created_at) + '</td><td><span class="sec-badge ' + cls + '">' + txt + '</span></td></tr>';
             });
         }
         let gb = document.getElementById('secGuardBody');
@@ -7163,8 +7168,21 @@ async function loadSecurityPage() {
             g.events.forEach(ev => {
                 let cls = ev.kind === 'screenshot' ? 'fail' : (ev.kind === 'print' ? 'now' : 'old');
                 let txt = kinds[ev.kind] || ev.kind;
-                gb.innerHTML += '<tr><td>' + escH(ev.email || '—') + '</td><td>' + escH(ev.page || '—') + '</td><td><span class="sec-badge ' + cls + '">' + escH(txt) + '</span></td><td>' + new Date(ev.created_at).toLocaleString() + '</td></tr>';
+                gb.innerHTML += '<tr><td>' + escH(ev.email || '—') + '</td><td>' + escH(ev.page || '—') + '</td><td><span class="sec-badge ' + cls + '">' + escH(txt) + '</span></td><td>' + fmtDate(ev.created_at) + '</td></tr>';
             });
+        }
+        let ban = document.getElementById('secAlertBanner');
+        if (ban) {
+            let recent = (g.events || []).filter(ev => ev.kind === 'screenshot' || ev.kind === 'print');
+            if (recent.length) {
+                let byEmail = {};
+                recent.forEach(ev => { if (ev.email) byEmail[ev.email] = (byEmail[ev.email] || 0) + 1; });
+                let parts = Object.keys(byEmail).map(e => escH(e) + ' (' + byEmail[e] + ')');
+                ban.style.display = 'block';
+                ban.textContent = 'Screenshot attempts detected: ' + parts.join(', ') + '. Review the log below and address with the user.';
+            } else {
+                ban.style.display = 'none';
+            }
         }
     } catch (e) {}
 }
@@ -7184,103 +7202,83 @@ async function secLogoutAll() {
     } catch (e) {}
 }
 
-/* ── Watermark ── */
-let wmTimer = null;
-function startWatermark() {
-    let overlay = document.getElementById('wmOverlay');
-    if (!overlay) return;
-    overlay.innerHTML = '';
-    let text = 'Legacy Automotive';
-    if (AUTH.user) {
-        text = (AUTH.user.name || '') + (AUTH.user.email ? ' · ' + AUTH.user.email : '');
-        if (AUTH.user.lastLogin) text += ' · ' + AUTH.user.lastLogin;
-    }
-    let cols = Math.max(2, Math.ceil(window.innerWidth / 320));
-    let rows = Math.max(2, Math.ceil(window.innerHeight / 180));
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            let d = document.createElement('div');
-            d.className = 'wm-cell';
-            d.textContent = text;
-            d.style.left = (c * 320 + (r % 2 ? 90 : 0)) + 'px';
-            d.style.top = (r * 180) + 'px';
-            d.style.transform = 'rotate(-28deg)';
-            overlay.appendChild(d);
-        }
-    }
-}
-function refreshWatermark() { if (wmTimer) clearTimeout(wmTimer); wmTimer = setTimeout(startWatermark, 200); }
-window.addEventListener('resize', refreshWatermark);
-
 /* ── Anti-screenshot deterrents ── */
 let deterrentsOn = false;
-let guardTimer = null;
-let guardLogoutTimer = null;
+let guardAttempts = 0;
+const GUARD_LIMIT = 5;
+let guardAutoDismiss = null;
 function guardCurrentPage() {
     let lbl = document.getElementById('pageLabel');
     return lbl ? (lbl.textContent || '').trim() || 'Dashboard' : 'Dashboard';
 }
-function guardBlank(durationMs) {
-    document.body.classList.add('guard-blank');
-    if (guardTimer) clearTimeout(guardTimer);
-    guardTimer = setTimeout(function() { document.body.classList.remove('guard-blank'); }, durationMs);
-}
-let guardLogThrottle = {};
-function guardLog(kind) {
-    let now = Date.now();
-    let key = kind + ':' + guardCurrentPage();
-    if (guardLogThrottle[key] && now - guardLogThrottle[key] < 5000) return;
-    guardLogThrottle[key] = now;
-    try {
-        fetch('/api/security/guard-event', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ kind: kind, page: guardCurrentPage() })
-        }).catch(() => {});
-    } catch (e) {}
-}
 function dismissGuardModal() {
     let m = document.getElementById('guardModal');
     if (m) m.classList.remove('visible');
+    m.classList.remove('locked');
+    if (guardAutoDismiss) { clearTimeout(guardAutoDismiss); guardAutoDismiss = null; }
 }
-function showGuardModal(kind) {
+function showGuardModal(kind, locked, attempts) {
     let m = document.getElementById('guardModal');
     if (!m) return;
+    let title = document.getElementById('guardModalTitle');
     let msg = document.getElementById('guardModalMsg');
-    let note = document.getElementById('guardModalNote');
-    if (kind === 'print') {
-        if (msg) msg.textContent = 'Printing is not allowed on this dashboard.';
+    let at = document.getElementById('guardModalAttempt');
+    if (locked) {
+        m.classList.add('locked');
+        if (title) title.textContent = 'You\'ve been signed out';
+        if (msg) msg.textContent = 'Repeated screenshot attempts were detected. Your session has been ended and an alert was sent to the administrator.';
+        if (at) at.textContent = 'You may sign in again, but further attempts will end your session again.';
     } else {
-        if (msg) msg.textContent = 'Don\'t take screenshots of this dashboard.';
+        m.classList.remove('locked');
+        if (title) title.textContent = 'Don\'t take screenshots';
+        if (msg) msg.textContent = kind === 'print'
+            ? 'Printing is not allowed on this dashboard.'
+            : 'Screenshots are not allowed on this dashboard. This attempt has been logged.';
+        if (at) at.textContent = 'Attempt ' + (attempts || 1) + ' of ' + GUARD_LIMIT + ' — your session will be ended at the limit.';
     }
-    if (note) note.textContent = 'This attempt has been logged. You are being signed out for security.';
     m.classList.add('visible');
-    guardLog(kind);
+    if (guardAutoDismiss) clearTimeout(guardAutoDismiss);
+    guardAutoDismiss = setTimeout(dismissGuardModal, 6000);
 }
-function guardTrigger(kind) {
+async function guardLog(kind) {
+    try {
+        let r = await fetch('/api/security/guard-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind: kind, page: guardCurrentPage() })
+        });
+        let d = await r.json().catch(() => ({}));
+        return d && typeof d.attempts === 'number' ? { attempts: d.attempts, locked: !!d.locked } : { attempts: guardAttempts, locked: false };
+    } catch (e) {
+        return { attempts: guardAttempts, locked: false };
+    }
+}
+async function guardTrigger(kind) {
     if (!deterrentsOn) return;
-    showGuardModal(kind);
-    guardBlank(4000);
-    if (guardLogoutTimer) clearTimeout(guardLogoutTimer);
-    guardLogoutTimer = setTimeout(function() {
-        if (deterrentsOn) authLogout();
-    }, 2500);
+    if (kind === 'blur') {
+        guardLog('blur');
+        return;
+    }
+    guardAttempts++;
+    let res = await guardLog(kind);
+    if (res.locked) {
+        showGuardModal(kind, true, res.attempts);
+        setTimeout(function() {
+            if (deterrentsOn) authLogout();
+        }, 2200);
+    } else {
+        showGuardModal(kind, false, res.attempts);
+    }
 }
 function onBlur() {
     if (!deterrentsOn) return;
-    guardTrigger('blur');
-}
-function onFocus() {
-    if (!deterrentsOn) return;
-    document.body.classList.remove('screen-blur');
-    document.body.classList.remove('guard-blank');
+    if (document.hidden) guardTrigger('blur');
 }
 function startDeterrents() {
     if (deterrentsOn) return;
     deterrentsOn = true;
     document.addEventListener('visibilitychange', onBlur);
     window.addEventListener('blur', onBlur);
-    window.addEventListener('focus', onFocus);
     document.addEventListener('contextmenu', function(e) { e.preventDefault(); return false; });
     document.addEventListener('selectstart', function(e) { e.preventDefault(); });
     document.addEventListener('dragstart', function(e) { e.preventDefault(); });
@@ -7306,15 +7304,11 @@ function startDeterrents() {
     window.addEventListener('beforeprint', function() {
         guardTrigger('print');
     });
-    window.addEventListener('afterprint', function() {
-        document.body.classList.remove('guard-blank');
-    });
 }
 function stopDeterrents() {
     deterrentsOn = false;
-    if (guardLogoutTimer) { clearTimeout(guardLogoutTimer); guardLogoutTimer = null; }
-    document.body.classList.remove('screen-blur');
-    document.body.classList.remove('guard-blank');
+    if (guardAutoDismiss) { clearTimeout(guardAutoDismiss); guardAutoDismiss = null; }
+    dismissGuardModal();
 }
 </script>
 <div class="sd-modal-overlay" id="sdModalOverlay" onclick="if(event.target===this)sdCloseModal()">

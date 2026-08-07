@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS app_users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(255) NOT NULL UNIQUE,
     name VARCHAR(128) DEFAULT '',
+    role VARCHAR(20) NOT NULL DEFAULT 'client',
     is_active TINYINT(1) DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -81,6 +82,14 @@ async function ensureAuthTables(p) {
             const s = stmt.trim();
             if (s) await p.query(s);
         }
+        try {
+            const [cols] = await p.query(
+                `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_users' AND COLUMN_NAME = 'role'`);
+            if (!cols.length) {
+                await p.query(`ALTER TABLE app_users ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'client'`);
+            }
+        } catch (e) { console.error('Auth role migration error:', e.message); }
     } catch (e) { console.error('Auth table error:', e.message); }
 }
 
@@ -119,7 +128,7 @@ function authCookieOptions() {
 async function findUserByEmail(email) {
     let p = await getPool();
     if (!p) return null;
-    const [rows] = await p.query('SELECT id, email, name, is_active FROM app_users WHERE email = ?', [String(email || '').toLowerCase().trim()]);
+    const [rows] = await p.query('SELECT id, email, name, role, is_active FROM app_users WHERE email = ?', [String(email || '').toLowerCase().trim()]);
     return rows[0] || null;
 }
 
@@ -129,7 +138,7 @@ async function findSession(token) {
     if (!p) return null;
     const th = sha256(token);
     const [rows] = await p.query(
-        `SELECT s.token_hash, s.user_id, s.device_label, s.ip, s.expires_at, u.email, u.name
+        `SELECT s.token_hash, s.user_id, s.device_label, s.ip, s.expires_at, u.email, u.name, u.role
          FROM app_sessions s JOIN app_users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > NOW() AND u.is_active = 1`,
         [th]);
@@ -151,11 +160,17 @@ async function requireAuth(req, res, next) {
         if (full.startsWith('/api/')) return res.status(401).json({ error: 'Unauthorized' });
         return res.sendStatus(401);
     }
-    req.auth = { userId: sess.user_id, email: sess.email, name: sess.name, deviceLabel: sess.device_label, token };
+    req.auth = { userId: sess.user_id, email: sess.email, name: sess.name, role: sess.role || 'client', deviceLabel: sess.device_label, token };
     try {
         let p = await getPool();
         if (p) await p.query('UPDATE app_sessions SET last_seen_at = NOW() WHERE token_hash = ?', [sess.token_hash]);
     } catch {}
+    next();
+}
+
+function requireSuperAdmin(req, res, next) {
+    if (!isCloudMode()) return next();
+    if (!req.auth || req.auth.role !== 'superadmin') return res.status(403).json({ error: 'Forbidden' });
     next();
 }
 
@@ -242,7 +257,7 @@ app.post('/api/login/verify', async (req, res) => {
         }
 
         res.cookie('auth', token, authCookieOptions());
-        res.json({ ok: true, user: { email: user.email, name: user.name }, newDevice: isNewDevice });
+        res.json({ ok: true, user: { email: user.email, name: user.name, role: user.role || 'client' }, newDevice: isNewDevice });
     } catch (e) {
         console.error('Login verify error:', e.message);
         res.status(500).json({ error: 'Something went wrong. Try again.' });
@@ -265,80 +280,92 @@ app.get('/api/auth/status', async (req, res) => {
     if (!isCloudMode()) return res.json({ cloud: false, authenticated: false });
     const token = (req.cookies && req.cookies.auth) || '';
     const sess = await findSession(token);
-    res.json({ cloud: true, authenticated: !!sess, user: sess ? { email: sess.email, name: sess.name } : null });
+    res.json({ cloud: true, authenticated: !!sess, user: sess ? { email: sess.email, name: sess.name, role: sess.role || 'client' } : null });
 });
 
 app.use('/api', requireAuth);
 
 app.get('/api/me', (req, res) => {
-    res.json({ email: req.auth ? req.auth.email : null, name: req.auth ? req.auth.name : null });
+    res.json({ email: req.auth ? req.auth.email : null, name: req.auth ? req.auth.name : null, role: req.auth ? req.auth.role : null });
 });
 
-app.get('/api/security/sessions', async (req, res) => {
+app.get('/api/security/sessions', requireSuperAdmin, async (req, res) => {
     try {
         let p = await getPool();
         if (!p) return res.json({ sessions: [] });
         const [rows] = await p.query(
-            `SELECT token_hash, device_label, ip, created_at, expires_at, last_seen_at
-             FROM app_sessions WHERE user_id = ? ORDER BY last_seen_at DESC`,
-            [req.auth.userId]);
-        res.json({ sessions: rows.map(r => ({ token: r.token_hash, device: r.device_label, ip: r.ip, created: r.created_at, expires: r.expires_at, lastSeen: r.last_seen_at })) });
+            `SELECT s.token_hash, s.device_label, s.ip, s.created_at, s.expires_at, s.last_seen_at, u.email, u.name
+             FROM app_sessions s JOIN app_users u ON u.id = s.user_id
+             ORDER BY s.last_seen_at DESC`,
+            []);
+        res.json({ sessions: rows.map(r => ({ token: r.token_hash, device: r.device_label, ip: r.ip, created: r.created_at, expires: r.expires_at, lastSeen: r.last_seen_at, email: r.email, name: r.name })) });
     } catch (e) {
         res.json({ sessions: [] });
     }
 });
 
-app.get('/api/security/logins', async (req, res) => {
+app.get('/api/security/logins', requireSuperAdmin, async (req, res) => {
     try {
         let p = await getPool();
         if (!p) return res.json({ logins: [], count: 0 });
         const [rows] = await p.query(
-            'SELECT id, device_label, ip, success, created_at FROM app_login_log WHERE user_id = ? ORDER BY created_at DESC LIMIT 50',
-            [req.auth.userId]);
-        const [[{ c }]] = await p.query('SELECT COUNT(*) c FROM app_login_log WHERE user_id = ? AND success = 1', [req.auth.userId]);
+            `SELECT l.id, l.device_label, l.ip, l.success, l.created_at, u.email
+             FROM app_login_log l LEFT JOIN app_users u ON u.id = l.user_id
+             ORDER BY l.created_at DESC LIMIT 50`);
+        const [[{ c }]] = await p.query('SELECT COUNT(*) c FROM app_login_log WHERE success = 1');
         res.json({ logins: rows, count: c });
     } catch (e) {
         res.json({ logins: [], count: 0 });
     }
 });
 
-app.post('/api/logout-all', async (req, res) => {
+app.post('/api/logout-all', requireSuperAdmin, async (req, res) => {
     try {
         let p = await getPool();
-        if (p) await p.query('DELETE FROM app_sessions WHERE user_id = ? AND token_hash != ?', [req.auth.userId, sha256(req.auth.token)]);
+        if (p) await p.query('DELETE FROM app_sessions WHERE user_id != ?', [req.auth.userId]);
         res.json({ ok: true });
     } catch { res.json({ ok: true }); }
 });
 
-app.post('/api/security/revoke', async (req, res) => {
+app.post('/api/security/revoke', requireSuperAdmin, async (req, res) => {
     try {
         const token = String((req.body || {}).token || '');
         let p = await getPool();
-        if (p && token) await p.query('DELETE FROM app_sessions WHERE user_id = ? AND token_hash = ?', [req.auth.userId, token]);
+        if (p && token) await p.query('DELETE FROM app_sessions WHERE token_hash = ?', [token]);
         res.json({ ok: true });
     } catch { res.json({ ok: true }); }
 });
 
 // ── Screenshot / print attempt logging (anti-screenshot deterrent audit) ──
+const GUARD_LIMIT = 5;
+const GUARD_WINDOW_H = 24;
 app.post('/api/security/guard-event', async (req, res) => {
     try {
         const kind = ['screenshot', 'print', 'blur'].includes(String((req.body || {}).kind)) ? String((req.body || {}).kind) : 'screenshot';
         const page = String((req.body || {}).page || '').slice(0, 128);
         let p = await getPool();
-        if (p) await p.query('INSERT INTO app_guard_log (user_id, kind, page) VALUES (?, ?, ?)', [req.auth.userId, kind, page]);
-        res.json({ ok: true });
-    } catch { res.json({ ok: true }); }
+        if (!p) return res.json({ ok: true, attempts: 0, locked: false });
+        await p.query('INSERT INTO app_guard_log (user_id, kind, page) VALUES (?, ?, ?)', [req.auth.userId, kind, page]);
+        const [[{ c }]] = await p.query(
+            `SELECT COUNT(*) c FROM app_guard_log
+             WHERE user_id = ? AND kind IN ('screenshot','print') AND created_at > DATE_SUB(NOW(), INTERVAL ? HOUR)`,
+            [req.auth.userId, GUARD_WINDOW_H]);
+        const locked = c >= GUARD_LIMIT;
+        if (locked) {
+            try { await p.query('DELETE FROM app_sessions WHERE user_id = ?', [req.auth.userId]); } catch {}
+        }
+        res.json({ ok: true, attempts: c, locked });
+    } catch { res.json({ ok: true, attempts: 0, locked: false }); }
 });
 
-app.get('/api/security/guard-events', async (req, res) => {
+app.get('/api/security/guard-events', requireSuperAdmin, async (req, res) => {
     try {
         let p = await getPool();
         if (!p) return res.json({ events: [] });
         const [rows] = await p.query(
             `SELECT g.id, g.kind, g.page, g.created_at, u.email, u.name
              FROM app_guard_log g JOIN app_users u ON u.id = g.user_id
-             WHERE g.user_id = ? ORDER BY g.created_at DESC LIMIT 100`,
-            [req.auth.userId]);
+             ORDER BY g.created_at DESC LIMIT 100`);
         res.json({ events: rows });
     } catch (e) {
         res.json({ events: [] });

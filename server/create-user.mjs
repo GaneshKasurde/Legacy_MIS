@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS app_users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(255) NOT NULL UNIQUE,
     name VARCHAR(128) DEFAULT '',
+    role VARCHAR(20) NOT NULL DEFAULT 'client',
     is_active TINYINT(1) DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 )`;
@@ -43,6 +44,7 @@ async function main() {
     const action = args.includes('--remove') ? 'remove' : (args.includes('--add') ? 'add' : 'list');
     const email = get('email', '');
     const name = get('name', '');
+    const role = (get('role', 'client') || '').toLowerCase();
     const list = args.includes('--list');
 
     let cfg = readConfig().database;
@@ -58,14 +60,20 @@ async function main() {
     });
     try {
         await pool.query(AUTH_SQL);
+        try {
+            const [cols] = await pool.query(
+                `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_users' AND COLUMN_NAME = 'role'`);
+            if (!cols.length) await pool.query(`ALTER TABLE app_users ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'client'`);
+        } catch {}
         if (list) {
-            const [rows] = await pool.query('SELECT id, email, name, is_active, created_at FROM app_users ORDER BY id');
-            console.table(rows.map(r => ({ id: r.id, email: r.email, name: r.name, active: r.is_active ? 'yes' : 'no' })));
+            const [rows] = await pool.query('SELECT id, email, name, role, is_active, created_at FROM app_users ORDER BY id');
+            console.table(rows.map(r => ({ id: r.id, email: r.email, name: r.name, role: r.role, active: r.is_active ? 'yes' : 'no' })));
             console.log(`Total: ${rows.length} allowlisted email(s)`);
             return;
         }
         if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-            console.error('Usage: node server/create-user.mjs --add --email user@example.com --name "Name"  |  --list  |  --remove --email user@example.com');
+            console.error('Usage: node server/create-user.mjs --add --email user@example.com --name "Name" [--role superadmin|client]  |  --list  |  --remove --email user@example.com');
             process.exit(1);
         }
         const lower = email.toLowerCase();
@@ -73,10 +81,11 @@ async function main() {
             const [r] = await pool.query('DELETE FROM app_users WHERE email = ?', [lower]);
             console.log(r.affectedRows ? `Removed ${lower}` : `No user found with email ${lower}`);
         } else {
+            const validRole = ['superadmin', 'client'].includes(role) ? role : 'client';
             const [r] = await pool.query(
-                'INSERT INTO app_users (email, name, is_active) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE name = VALUES(name), is_active = 1',
-                [lower, name]);
-            console.log(r.insertId ? `Added ${lower} to the login allowlist.` : `${lower} already allowlisted (name updated).`);
+                'INSERT INTO app_users (email, name, role, is_active) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role), is_active = 1',
+                [lower, name, validRole]);
+            console.log(r.insertId ? `Added ${lower} to the login allowlist (role: ${validRole}).` : `${lower} already allowlisted (name/role updated).`);
         }
     } catch (e) {
         console.error('Error:', e.message);
