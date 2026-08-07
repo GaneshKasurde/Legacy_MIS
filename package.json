@@ -7,6 +7,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server/index.mjs",
+    "adduser": "node server/create-user.mjs --add",
+    "users": "node server/create-user.mjs --list",
+    "rmuser": "node server/create-user.mjs --remove",
     "electron": "electron electron/main.cjs",
     "pack": "electron-builder --win --dir",
     "dist": "electron-builder --win"

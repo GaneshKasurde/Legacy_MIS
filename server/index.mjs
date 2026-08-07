@@ -7,6 +7,7 @@ import { createRequire } from 'module';
 import mysql from 'mysql2/promise';
 import sharp from 'sharp';
 import createInsightsModule from './insights.mjs';
+import { hashSecret, verifySecret, sha256, newToken, generateOtp, isCloudMode, clientIp, parseDevice, deviceFingerprint, sendOtpEmail, sendNewDeviceEmail } from './auth.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -14,12 +15,299 @@ const fs = require('fs');
 
 const app = express();
 app.use(express.json({ limit: '100mb' }));
+app.use((req, res, next) => { try { const h = req.headers.cookie; req.cookies = {}; if (h) for (const pair of h.split(';')) { const i = pair.indexOf('='); if (i > 0) req.cookies[pair.slice(0, i).trim()] = decodeURIComponent(pair.slice(i + 1).trim()); } } catch {} next(); });
 app.use((req, res, next) => { if (req.path.endsWith('.html') || req.path === '/' || req.path === '') { res.set('Cache-Control', 'no-cache, no-store, must-revalidate'); } next(); });
 app.use((req, res, next) => { const origin = req.headers.origin; if (!origin || origin === 'null') { res.setHeader('Access-Control-Allow-Origin', '*'); } else if (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) { res.setHeader('Access-Control-Allow-Origin', origin); } else if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); } res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type'); if (req.method === 'OPTIONS') return res.sendStatus(200); next(); });
 app.use(express.static(path.join(__dirname, 'public')));
 const reImageDir = path.join(__dirname, '..', 'Final_Images');
+app.use('/images', requireAuth);
+app.use('/bg', requireAuth);
 app.use('/images', express.static(reImageDir));
 app.use('/bg', express.static(path.join(__dirname, '..', 'Backgrond Image')));
+
+// ── Auth: allowlisted email + OTP login (cloud mode only) ──────────
+const AUTH_TABLES_SQL = `
+CREATE TABLE IF NOT EXISTS app_users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    name VARCHAR(128) DEFAULT '',
+    is_active TINYINT(1) DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS app_otps (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    otp_hash VARCHAR(255) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    attempts INT DEFAULT 0,
+    used TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_otp_user (user_id, used),
+    CONSTRAINT fk_otp_user FOREIGN KEY (user_id) REFERENCES app_users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS app_sessions (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id INT NOT NULL,
+    device_label VARCHAR(255) DEFAULT '',
+    device_fp VARCHAR(64) DEFAULT '',
+    ip VARCHAR(64) DEFAULT '',
+    created_at DATETIME NOT NULL,
+    expires_at DATETIME NOT NULL,
+    last_seen_at DATETIME DEFAULT NULL,
+    KEY idx_sess_user (user_id),
+    CONSTRAINT fk_sess_user FOREIGN KEY (user_id) REFERENCES app_users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS app_login_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    device_label VARCHAR(255) DEFAULT '',
+    ip VARCHAR(64) DEFAULT '',
+    success TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_log_user (user_id, created_at)
+)`;
+
+async function ensureAuthTables(p) {
+    try { await p.query(AUTH_TABLES_SQL); } catch (e) { console.error('Auth table error:', e.message); }
+}
+
+const SESSION_DAYS = 7;
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 3;
+const rateMap = new Map();
+
+function rateLimit(key, windowMs, max) {
+    const now = Date.now();
+    const rec = rateMap.get(key) || { wins: [], count: 0 };
+    rec.wins = rec.wins.filter(w => now - w < windowMs);
+    if (rec.wins.length >= max) return false;
+    rec.wins.push(now);
+    rateMap.set(key, rec);
+    return true;
+}
+setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of rateMap) {
+        v.wins = v.wins.filter(w => now - w < 3600000);
+        if (!v.wins.length) rateMap.delete(k);
+    }
+}, 600000).unref();
+
+function authCookieOptions() {
+    return {
+        httpOnly: true,
+        secure: process.env.DEPLOY_MODE === 'cloud',
+        sameSite: 'lax',
+        maxAge: SESSION_DAYS * 24 * 3600 * 1000,
+        path: '/'
+    };
+}
+
+async function findUserByEmail(email) {
+    let p = await getPool();
+    if (!p) return null;
+    const [rows] = await p.query('SELECT id, email, name, is_active FROM app_users WHERE email = ?', [String(email || '').toLowerCase().trim()]);
+    return rows[0] || null;
+}
+
+async function findSession(token) {
+    if (!token || token.length < 16) return null;
+    let p = await getPool();
+    if (!p) return null;
+    const th = sha256(token);
+    const [rows] = await p.query(
+        `SELECT s.token_hash, s.user_id, s.device_label, s.ip, s.expires_at, u.email, u.name
+         FROM app_sessions s JOIN app_users u ON u.id = s.user_id
+         WHERE s.token_hash = ? AND s.expires_at > NOW() AND u.is_active = 1`,
+        [th]);
+    if (!rows.length) return null;
+    return rows[0];
+}
+
+async function requireAuth(req, res, next) {
+    if (!isCloudMode()) return next();
+    const full = req.baseUrl + req.path;
+    if (full.startsWith('/api/login/') || full === '/api/auth/status' || full === '/api/logout' || full === '/api/deploy-mode') return next();
+    const token = (req.cookies && req.cookies.auth) || req.headers['x-auth-token'] || '';
+    if (!token) {
+        if (full.startsWith('/api/')) return res.status(401).json({ error: 'Unauthorized' });
+        return res.sendStatus(401);
+    }
+    const sess = await findSession(token);
+    if (!sess) {
+        if (full.startsWith('/api/')) return res.status(401).json({ error: 'Unauthorized' });
+        return res.sendStatus(401);
+    }
+    req.auth = { userId: sess.user_id, email: sess.email, name: sess.name, deviceLabel: sess.device_label, token };
+    try {
+        let p = await getPool();
+        if (p) await p.query('UPDATE app_sessions SET last_seen_at = NOW() WHERE token_hash = ?', [sess.token_hash]);
+    } catch {}
+    next();
+}
+
+app.post('/api/login/request', async (req, res) => {
+    try {
+        const email = String((req.body || {}).email || '').toLowerCase().trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+        const ip = clientIp(req);
+        if (!rateLimit('req:' + ip, 30 * 1000, 1)) return res.status(429).json({ error: 'Too many requests. Wait 30 seconds.' });
+        if (!rateLimit('req:' + email, 15 * 60 * 1000, 5)) return res.status(429).json({ error: 'Too many codes requested for this email. Try again later.' });
+
+        const user = await findUserByEmail(email);
+        if (!user || !user.is_active) {
+            try { let p = await getPool(); if (p) await p.query('INSERT INTO app_login_log (user_id, device_label, ip, success) VALUES (?, ?, ?, 0)', [0, 'unknown', ip]); } catch {}
+            return res.json({ ok: true, message: 'If that email is registered, a login code has been sent.' });
+        }
+
+        const otp = generateOtp();
+        const expires = new Date(Date.now() + OTP_TTL_MS);
+        let p = await getPool();
+        if (!p) return res.status(500).json({ error: 'Database unavailable.' });
+        await p.query('UPDATE app_otps SET used = 1 WHERE user_id = ? AND used = 0', [user.id]);
+        await p.query('INSERT INTO app_otps (user_id, otp_hash, expires_at) VALUES (?, ?, ?)',
+            [user.id, hashSecret(otp), expires.toISOString().slice(0, 19).replace('T', ' ')]);
+
+        const sent = await sendOtpEmail(user.email, user.name, otp);
+        if (!sent.sent) {
+            console.log('[OTP] ' + user.email + ' → ' + otp + ' (email not sent: ' + (sent.error || sent.status) + ')');
+        }
+        res.json({ ok: true, message: 'If that email is registered, a login code has been sent.' });
+    } catch (e) {
+        console.error('Login request error:', e.message);
+        res.status(500).json({ error: 'Something went wrong. Try again.' });
+    }
+});
+
+app.post('/api/login/verify', async (req, res) => {
+    try {
+        const email = String((req.body || {}).email || '').toLowerCase().trim();
+        const otp = String((req.body || {}).otp || '').trim();
+        const device = (req.body || {}).device || {};
+        const ip = clientIp(req);
+        if (!rateLimit('verify:' + ip, 60 * 1000, 10)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+        if (!otp || otp.length !== 6) return res.status(400).json({ error: 'Enter the 6-digit code.' });
+
+        const user = await findUserByEmail(email);
+        if (!user || !user.is_active) return res.status(401).json({ error: 'Invalid code or email.' });
+
+        let p = await getPool();
+        if (!p) return res.status(500).json({ error: 'Database unavailable.' });
+        const [rows] = await p.query(
+            'SELECT id, otp_hash, expires_at, attempts, used FROM app_otps WHERE user_id = ? AND used = 0 ORDER BY id DESC LIMIT 1',
+            [user.id]);
+        const rec = rows[0];
+
+        if (!rec) return res.status(401).json({ error: 'No active code. Request a new one.' });
+        if (rec.used) return res.status(401).json({ error: 'Code already used. Request a new one.' });
+        if (new Date(rec.expires_at).getTime() < Date.now()) return res.status(401).json({ error: 'Code expired. Request a new one.' });
+        if (rec.attempts >= OTP_MAX_ATTEMPTS) {
+            await p.query('UPDATE app_otps SET used = 1 WHERE id = ?', [rec.id]);
+            return res.status(401).json({ error: 'Too many wrong attempts. Request a new code.' });
+        }
+
+        if (!verifySecret(otp, rec.otp_hash)) {
+            await p.query('UPDATE app_otps SET attempts = attempts + 1 WHERE id = ?', [rec.id]);
+            try { await p.query('INSERT INTO app_login_log (user_id, device_label, ip, success) VALUES (?, ?, ?, 0)', [user.id, 'otp-fail', ip]); } catch {}
+            return res.status(401).json({ error: 'Wrong code. Try again.' });
+        }
+
+        await p.query('UPDATE app_otps SET used = 1 WHERE id = ?', [rec.id]);
+        const { label, ua } = parseDevice(req, device);
+        const fp = deviceFingerprint(device);
+
+        const [prior] = await p.query('SELECT COUNT(*) c FROM app_sessions WHERE user_id = ?', [user.id]);
+        const [sameDevice] = await p.query('SELECT COUNT(*) c FROM app_sessions WHERE user_id = ? AND device_fp = ?', [user.id, fp]);
+        const isNewDevice = prior[0].c > 0 && sameDevice[0].c === 0;
+
+        const token = newToken();
+        const expires = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
+        await p.query(
+            'INSERT INTO app_sessions (token_hash, user_id, device_label, device_fp, ip, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, NOW(), ?, NOW())',
+            [sha256(token), user.id, label, fp, ip, expires.toISOString().slice(0, 19).replace('T', ' ')]);
+        await p.query('INSERT INTO app_login_log (user_id, device_label, ip, success) VALUES (?, ?, ?, 1)', [user.id, label, ip]);
+
+        if (isNewDevice) {
+            sendNewDeviceEmail(user.email, user.name, label, ip).catch(() => {});
+        }
+
+        res.cookie('auth', token, authCookieOptions());
+        res.json({ ok: true, user: { email: user.email, name: user.name }, newDevice: isNewDevice });
+    } catch (e) {
+        console.error('Login verify error:', e.message);
+        res.status(500).json({ error: 'Something went wrong. Try again.' });
+    }
+});
+
+app.post('/api/logout', async (req, res) => {
+    try {
+        const token = (req.cookies && req.cookies.auth) || '';
+        if (token) {
+            let p = await getPool();
+            if (p) await p.query('DELETE FROM app_sessions WHERE token_hash = ?', [sha256(token)]);
+        }
+        res.clearCookie('auth', { path: '/' });
+        res.json({ ok: true });
+    } catch { res.json({ ok: true }); }
+});
+
+app.get('/api/auth/status', async (req, res) => {
+    if (!isCloudMode()) return res.json({ cloud: false, authenticated: false });
+    const token = (req.cookies && req.cookies.auth) || '';
+    const sess = await findSession(token);
+    res.json({ cloud: true, authenticated: !!sess, user: sess ? { email: sess.email, name: sess.name } : null });
+});
+
+app.use('/api', requireAuth);
+
+app.get('/api/me', (req, res) => {
+    res.json({ email: req.auth ? req.auth.email : null, name: req.auth ? req.auth.name : null });
+});
+
+app.get('/api/security/sessions', async (req, res) => {
+    try {
+        let p = await getPool();
+        if (!p) return res.json({ sessions: [] });
+        const [rows] = await p.query(
+            `SELECT id, token_hash, device_label, ip, created_at, expires_at, last_seen_at
+             FROM app_sessions WHERE user_id = ? ORDER BY last_seen_at DESC`,
+            [req.auth.userId]);
+        res.json({ sessions: rows.map(r => ({ token: r.token_hash, device: r.device_label, ip: r.ip, created: r.created_at, expires: r.expires_at, lastSeen: r.last_seen_at })) });
+    } catch (e) {
+        res.json({ sessions: [] });
+    }
+});
+
+app.get('/api/security/logins', async (req, res) => {
+    try {
+        let p = await getPool();
+        if (!p) return res.json({ logins: [], count: 0 });
+        const [rows] = await p.query(
+            'SELECT id, device_label, ip, success, created_at FROM app_login_log WHERE user_id = ? ORDER BY created_at DESC LIMIT 50',
+            [req.auth.userId]);
+        const [[{ c }]] = await p.query('SELECT COUNT(*) c FROM app_login_log WHERE user_id = ? AND success = 1', [req.auth.userId]);
+        res.json({ logins: rows, count: c });
+    } catch (e) {
+        res.json({ logins: [], count: 0 });
+    }
+});
+
+app.post('/api/logout-all', async (req, res) => {
+    try {
+        let p = await getPool();
+        if (p) await p.query('DELETE FROM app_sessions WHERE user_id = ? AND token_hash != ?', [req.auth.userId, sha256(req.auth.token)]);
+        res.json({ ok: true });
+    } catch { res.json({ ok: true }); }
+});
+
+app.post('/api/security/revoke', async (req, res) => {
+    try {
+        const token = String((req.body || {}).token || '');
+        let p = await getPool();
+        if (p && token) await p.query('DELETE FROM app_sessions WHERE user_id = ? AND token_hash = ?', [req.auth.userId, token]);
+        res.json({ ok: true });
+    } catch { res.json({ ok: true }); }
+});
 
 // ── Composite hero vehicle image with background ──────────────
 const bgImagePath = path.join(__dirname, '..', 'Backgrond Image', 'Background image.png');
@@ -225,6 +513,7 @@ async function getPool() {
                 UNIQUE KEY uq_monthly (budget_id, month)
             )`);
         } catch (e) { console.error('Budget table error:', e.message); }
+        await ensureAuthTables(pool);
     } catch {
         pool = null;
         try {
@@ -269,6 +558,7 @@ async function getPool() {
                         UNIQUE KEY uq_monthly (budget_id, month)
                     )`);
                 } catch (e) { console.error('Budget table error:', e.message); }
+                await ensureAuthTables(pool);
             }
         } catch { pool = null; }
     }
@@ -311,6 +601,7 @@ async function setActiveDatabase(schemaName) {
                 UNIQUE KEY uq_monthly (budget_id, month)
             )`);
         } catch (e) { console.error('Budget table error:', e.message); }
+        await ensureAuthTables(pool);
         return true;
     } catch (e) { pool = null; return false; }
 }

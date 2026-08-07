@@ -1,0 +1,120 @@
+import crypto from 'crypto';
+
+export function hashSecret(value) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = crypto.scryptSync(String(value), salt, 64).toString('hex');
+    return `scrypt$${salt}$${hash}`;
+}
+
+export function verifySecret(value, stored) {
+    if (!stored || typeof stored !== 'string' || !stored.includes('$')) return false;
+    const [scheme, salt, hash] = stored.split('$');
+    if (scheme !== 'scrypt' || !salt || !hash) return false;
+    const check = crypto.scryptSync(String(value), salt, 64);
+    const expected = Buffer.from(hash, 'hex');
+    if (check.length !== expected.length) return false;
+    return crypto.timingSafeEqual(check, expected);
+}
+
+export function sha256(value) {
+    return crypto.createHash('sha256').update(String(value)).digest('hex');
+}
+
+export function newToken() {
+    return crypto.randomBytes(32).toString('hex');
+}
+
+export function generateOtp() {
+    return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+}
+
+export function isCloudMode() {
+    return process.env.DEPLOY_MODE === 'cloud';
+}
+
+export function clientIp(req) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (fwd) return String(fwd).split(',')[0].trim();
+    return req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : 'unknown';
+}
+
+export function parseDevice(req, body) {
+    const ua = (req.headers['user-agent'] || 'unknown').slice(0, 300);
+    const raw = (body && body.device) || {};
+    let browser = 'Unknown Browser', os = 'Unknown OS';
+    const isMobile = /Mobile|Android|iPhone|iPad|iPod/i.test(ua);
+    if (/Edg\//i.test(ua)) browser = 'Edge';
+    else if (/Chrome\//i.test(ua)) browser = 'Chrome';
+    else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+    else if (/Safari\//i.test(ua)) browser = 'Safari';
+    else if (/OPR\//i.test(ua)) browser = 'Opera';
+    if (/Windows/i.test(ua)) os = 'Windows';
+    else if (/Android/i.test(ua)) os = 'Android';
+    else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+    else if (/Linux/i.test(ua)) os = 'Linux';
+    const screen = raw.screen ? String(raw.screen) : '';
+    const lang = raw.lang ? String(raw.lang) : '';
+    const tz = raw.tz ? String(raw.tz) : '';
+    let label = `${browser} on ${os}${isMobile ? ' (mobile)' : ''}`;
+    if (screen) label += ` · ${screen}`;
+    if (lang) label += ` · ${lang}`;
+    if (tz) label += ` · ${tz}`;
+    return { label: label.slice(0, 200), ua };
+}
+
+export function deviceFingerprint(device) {
+    const raw = (device && device.fp) || '';
+    return sha256(String(raw)).slice(0, 32);
+}
+
+export async function sendOtpEmail(to, name, otp) {
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.EMAIL_FROM || 'Tally Dashboard <onboarding@resend.dev>';
+    if (!apiKey) return { sent: false, error: 'RESEND_API_KEY not configured' };
+    const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            from,
+            to: [to],
+            subject: 'Your login code',
+            html: `<div style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;background:#f7f7f8;border-radius:12px;text-align:center">
+                <h2 style="color:#1f2937;margin:0 0 8px">Login code</h2>
+                <p style="color:#4b5563;font-size:14px">Hi ${name || 'there'}, use this code to sign in. It expires in 5 minutes.</p>
+                <div style="font-size:36px;font-weight:700;letter-spacing:8px;color:#111827;background:#ffffff;padding:16px;border-radius:8px;margin:16px auto;max-width:260px">${otp}</div>
+                <p style="color:#9ca3af;font-size:12px">If you didn't request this, you can ignore this email.</p>
+            </div>`,
+            text: `Your login code is ${otp}. It expires in 5 minutes.`
+        })
+    });
+    const body = await res.text();
+    return { sent: res.ok, status: res.status, body: body.slice(0, 300) };
+}
+
+export async function sendNewDeviceEmail(to, name, deviceLabel, ip) {
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.EMAIL_FROM || 'Tally Dashboard <onboarding@resend.dev>';
+    if (!apiKey) return { sent: false };
+    const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            from,
+            to: [to],
+            subject: 'New device signed in',
+            html: `<div style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;background:#f7f7f8;border-radius:12px">
+                <h2 style="color:#1f2937;margin:0 0 8px">New sign-in detected</h2>
+                <p style="color:#4b5563;font-size:14px">Hi ${name || 'there'}, a new device just signed in to your dashboard.</p>
+                <table style="background:#ffffff;border-radius:8px;padding:16px;margin:16px 0;font-size:14px;color:#374151">
+                    <tr><td style="padding:4px 12px;color:#9ca3af">Device</td><td style="padding:4px 12px;font-weight:600">${deviceLabel || 'Unknown'}</td></tr>
+                    <tr><td style="padding:4px 12px;color:#9ca3af">IP</td><td style="padding:4px 12px;font-weight:600">${ip || 'Unknown'}</td></tr>
+                    <tr><td style="padding:4px 12px;color:#9ca3af">Time</td><td style="padding:4px 12px;font-weight:600">${new Date().toLocaleString()}</td></tr>
+                </table>
+                <p style="color:#9ca3af;font-size:12px">If this wasn't you, sign out that device from the Security page and change your access.</p>
+            </div>`,
+            text: `A new device signed in: ${deviceLabel} (${ip}) at ${new Date().toLocaleString()}`
+        })
+    });
+    return { sent: res.ok };
+}

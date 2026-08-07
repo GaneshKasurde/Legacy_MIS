@@ -972,9 +972,74 @@ td.neg { color:var(--error); }
   .gal-lightbox { padding:16px; }
   .gal-lightbox img { max-width:100%; max-height:80%; }
 }
+
+/* ── Login page (cloud mode) ── */
+#loginPage { position:fixed; inset:0; z-index:9999; display:none; align-items:center; justify-content:center; background:linear-gradient(160deg,#0f172a 0%,#1e293b 55%,#0f172a 100%); padding:20px; }
+#loginPage.visible { display:flex; }
+.login-card { width:100%; max-width:400px; background:var(--card); border:1px solid var(--border); border-radius:16px; padding:32px 28px; box-shadow:0 20px 60px rgba(0,0,0,.35); }
+.login-card .login-logo { width:52px; height:52px; border-radius:14px; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:800; margin-bottom:18px; }
+.login-card h1 { font-size:20px; margin:0 0 4px; color:var(--text); }
+.login-card .login-sub { font-size:13px; color:var(--text2); margin:0 0 22px; }
+.login-field { width:100%; padding:11px 12px; border:1px solid var(--input-border); border-radius:8px; background:var(--input-bg); color:var(--text); font-size:14px; outline:none; margin-bottom:12px; box-sizing:border-box; letter-spacing:1px; }
+.login-field:focus { border-color:var(--input-focus); }
+.login-btn { width:100%; padding:12px; border:none; border-radius:8px; background:var(--btn-primary); color:var(--btn-primary-text); font-size:14px; font-weight:600; cursor:pointer; transition:opacity .15s; }
+.login-btn:hover { opacity:.9; }
+.login-btn:disabled { opacity:.5; cursor:not-allowed; }
+.login-msg { font-size:13px; min-height:18px; margin-top:10px; }
+.login-msg.ok { color:var(--success); }
+.login-msg.err { color:var(--error); }
+.login-back { display:none; margin-top:14px; font-size:13px; color:var(--link); cursor:pointer; background:none; border:none; }
+.login-hint { font-size:12px; color:var(--text2); margin-top:16px; text-align:center; }
+
+/* ── Security page ── */
+.sec-card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:18px; }
+.sec-card h3 { margin:0 0 14px; font-size:15px; color:var(--text); }
+.sec-table { width:100%; border-collapse:collapse; font-size:13px; }
+.sec-table th { text-align:left; padding:8px 10px; color:var(--text2); font-weight:500; border-bottom:1px solid var(--border); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+.sec-table td { padding:10px; border-bottom:1px solid var(--border); color:var(--text); vertical-align:middle; }
+.sec-badge { display:inline-block; padding:2px 8px; border-radius:100px; font-size:11px; font-weight:600; }
+.sec-badge.now { background:var(--success-bg); color:var(--success); border:1px solid var(--success-border); }
+.sec-badge.old { background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn-border); }
+.sec-badge.fail { background:var(--error-bg); color:var(--error); border:1px solid var(--error-border); }
+.sec-row .sec-btn { padding:5px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card); color:var(--text2); font-size:12px; cursor:pointer; }
+.sec-row .sec-btn:hover { color:var(--error); border-color:var(--error); }
+
+/* ── Watermark + anti-screenshot ── */
+#wmOverlay { position:fixed; inset:0; z-index:9990; pointer-events:none; overflow:hidden; display:none; }
+#wmOverlay.visible { display:block; }
+.wm-cell { position:absolute; font-size:16px; font-weight:600; color:rgba(127,127,127,.12); white-space:nowrap; user-select:none; -webkit-user-select:none; pointer-events:none; }
+body.screen-blur .main-content, body.screen-blur #appLayout { filter:blur(14px) saturate(.7); transition:filter .2s; }
+body { -webkit-user-select:none; -moz-user-select:none; user-select:none; }
+img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto; }
+::selection { background:transparent; }
+@media print { body { display:none !important; } }
 </style>
 </head>
 <body>
+
+<!-- LOGIN PAGE (cloud mode) -->
+<div id="loginPage">
+  <div class="login-card">
+    <div class="login-logo">td</div>
+    <h1 id="loginTitle">Sign in</h1>
+    <p class="login-sub" id="loginSub">Enter your email to receive a one-time code.</p>
+    <div id="loginEmailStep">
+      <input class="login-field" id="loginEmail" type="email" placeholder="you@example.com" autocomplete="email" spellcheck="false">
+      <button class="login-btn" id="loginBtnSend" onclick="authSendCode()">Send code</button>
+      <div class="login-msg" id="loginMsg"></div>
+    </div>
+    <div id="loginOtpStep" style="display:none">
+      <input class="login-field" id="loginOtp" type="text" inputmode="numeric" placeholder="6-digit code" maxlength="6" autocomplete="one-time-code">
+      <button class="login-btn" id="loginBtnVerify" onclick="authVerifyCode()">Verify &amp; sign in</button>
+      <div class="login-msg" id="loginOtpMsg"></div>
+      <button class="login-back" id="loginBackBtn" onclick="authBackToEmail()">&larr; Change email</button>
+    </div>
+    <p class="login-hint">Only allowlisted emails can sign in.</p>
+  </div>
+</div>
+
+<!-- WATERMARK OVERLAY -->
+<div id="wmOverlay"></div>
 
 <!-- HEADER -->
 <div class="header">
@@ -1044,6 +1109,7 @@ td.neg { color:var(--error); }
       <a class="menu-item" data-page="stock-upload" onclick="switchPage('stock-upload')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M10 2a1 1 0 011 1v4h4a1 1 0 110 2h-4v4a1 1 0 11-2 0V9H5a1 1 0 010-2h4V3a1 1 0 011-1z" opacity=".7"/><path d="M4 15a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1z" opacity=".5"/></svg></span><span class="label">Stock Upload</span></a>
       <a class="menu-item" data-page="workshop" onclick="switchPage('workshop')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M10 2a1 1 0 011 1v1h5a1 1 0 110 2h-1v10a2 2 0 01-2 2H7a2 2 0 01-2-2V6H4a1 1 0 110-2h5V3a1 1 0 011-1z" opacity=".7"/><path d="M7 9h2v5H7V9zm4 0h2v5h-2V9z" opacity=".5"/></svg></span><span class="label">Workshop</span></a>
       <a class="menu-item" data-page="report" onclick="switchPage('report')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M4 2a1 1 0 00-1 1v14a1 1 0 001 1h12a1 1 0 001-1V7l-5-5H4z" opacity=".6"/><path d="M11 2v4a1 1 0 001 1h4" fill="currentColor" opacity=".3"/><path d="M6 10h8M6 13h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg></span><span class="label">Report</span></a>
+      <a class="menu-item" data-page="security" onclick="switchPage('security')" id="secMenuItem"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M10 2l7 2v6c0 4-3 7-7 8-4-1-7-4-7-8V4l7-2z" opacity=".7"/><path d="M7.5 10l2 2 3.5-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span><span class="label">Security</span></a>
     </div>
     <div class="sidebar-export-section">
       <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Theme" style="display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);cursor:pointer;font-size:12px;font-weight:500;transition:all .15s">
@@ -1060,6 +1126,10 @@ td.neg { color:var(--error); }
           <button onclick="exportAllPDF()">PDF (Complete Report)</button>
         </div>
       </div>
+      <button class="export-global-btn" id="logoutBtn" onclick="authLogout()" title="Sign out" style="display:none;background:transparent;border:1px solid var(--border);color:var(--text2)">
+        <span style="font-size:16px">&#10162;</span>
+        <span class="label">Sign out</span>
+      </button>
     </div>
     <button class="collapse-btn" id="collapseBtn" onclick="toggleSidebar()">&#9664;</button>
   </nav>
@@ -1978,6 +2048,37 @@ td.neg { color:var(--error); }
       </div>
     </div>
 
+    <!-- SECURITY (cloud) -->
+    <div class="page-content hidden" id="page-security">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+        <div>
+          <h2 class="page-title" style="margin:0;font-size:20px">Security</h2>
+          <p style="font-size:13px;color:var(--text2);margin:4px 0 0 0">Manage sign-ins and review device history.</p>
+        </div>
+        <button class="btn-secondary" style="font-size:12px;padding:8px 14px;cursor:pointer" onclick="secLogoutAll()">Sign out all other devices</button>
+      </div>
+
+      <div class="sec-card">
+        <h3>Active sessions</h3>
+        <div style="overflow-x:auto">
+          <table class="sec-table">
+            <thead><tr><th>Device</th><th>IP</th><th>Last seen</th><th>Signed in</th><th></th></tr></thead>
+            <tbody id="secSessionsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="sec-card">
+        <h3>Sign-in history <span id="secLoginCount" style="font-size:12px;color:var(--text2);font-weight:400"></span></h3>
+        <div style="overflow-x:auto">
+          <table class="sec-table">
+            <thead><tr><th>Device</th><th>IP</th><th>Time</th><th>Status</th></tr></thead>
+            <tbody id="secLoginsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
 </main>
 </div>
 
@@ -2054,7 +2155,7 @@ document.addEventListener('click', function(e) {
 });
 
 const PAGE_LABELS = {
-  step2:'Scan', step3:'Review', dashboard:'Dashboard', items:'Profitability', sales:'Sales', expenses:'Expenses', 'income-statement':'P&amp;L', budget:'Budget', gallery:'Gallery', 'stock-upload':'Stock Upload', workshop:'Workshop', report:'Report'
+  step2:'Scan', step3:'Review', dashboard:'Dashboard', items:'Profitability', sales:'Sales', expenses:'Expenses', 'income-statement':'P&amp;L', budget:'Budget', gallery:'Gallery', 'stock-upload':'Stock Upload', workshop:'Workshop', report:'Report', security:'Security'
 };
 
 function switchPage(page) {
@@ -2074,6 +2175,7 @@ function switchPage(page) {
   if (page === 'stock-upload') { loadUploadedStock(); }
   if (page === 'workshop') { populateWsPeriods(); loadWorkshop(); }
   if (page === 'report') { initReportPage(); }
+  if (page === 'security') { loadSecurityPage(); }
 }
 
 function toggleSidebar() {
@@ -6806,22 +6908,294 @@ ${scripts}
 }
 
 /* ── Cloud deploy mode: skip Tally connect page ────────────── */
+let AUTH = { cloud: false, authenticated: false, user: null };
+
+function showLogin() {
+    let login = document.getElementById('loginPage');
+    if (login) login.classList.add('visible');
+    let cp = document.getElementById('connectPage');
+    if (cp) cp.classList.add('hidden');
+    let app = document.getElementById('appLayout');
+    if (app) app.classList.add('hidden');
+    authResetToEmail();
+}
+
+function showApp() {
+    let login = document.getElementById('loginPage');
+    if (login) login.classList.remove('visible');
+    let cp = document.getElementById('connectPage');
+    if (cp) cp.classList.add('hidden');
+    let app = document.getElementById('appLayout');
+    if (app) app.classList.remove('hidden');
+    let scan = document.querySelector('.menu-item[data-page="step2"]');
+    let review = document.querySelector('.menu-item[data-page="step3"]');
+    if (scan) scan.style.display = 'none';
+    if (review) review.style.display = 'none';
+    currentStep = 1;
+    switchPage('dashboard');
+    let lb = document.getElementById('logoutBtn');
+    if (lb) lb.style.display = 'flex';
+    let wm = document.getElementById('wmOverlay');
+    if (wm) wm.classList.add('visible');
+    startWatermark();
+    startDeterrents();
+}
+
 function initDeployMode() {
     fetch('/api/deploy-mode').then(r => r.json()).then(mode => {
-        if (!mode.cloud) return;
-        let cp = document.getElementById('connectPage');
-        let app = document.getElementById('appLayout');
-        if (cp) cp.classList.add('hidden');
-        if (app) app.classList.remove('hidden');
-        let scan = document.querySelector('.menu-item[data-page="step2"]');
-        let review = document.querySelector('.menu-item[data-page="step3"]');
-        if (scan) scan.style.display = 'none';
-        if (review) review.style.display = 'none';
-        currentStep = 1;
-        switchPage('dashboard');
+        AUTH.cloud = !!mode.cloud;
+        if (!mode.cloud) {
+            let cp = document.getElementById('connectPage');
+            if (cp) cp.classList.remove('hidden');
+            let app = document.getElementById('appLayout');
+            if (app) app.classList.add('hidden');
+            return;
+        }
+        return fetch('/api/auth/status').then(r => r.json()).then(st => {
+            AUTH.authenticated = !!st.authenticated;
+            AUTH.user = st.user || null;
+            if (st.authenticated) showApp();
+            else showLogin();
+        });
     }).catch(() => {});
 }
 window.addEventListener('DOMContentLoaded', initDeployMode);
+
+/* ── Login flow ── */
+function authResetToEmail() {
+    document.getElementById('loginEmailStep').style.display = 'block';
+    document.getElementById('loginOtpStep').style.display = 'none';
+    document.getElementById('loginBackBtn').style.display = 'none';
+    document.getElementById('loginMsg').textContent = '';
+    document.getElementById('loginOtpMsg').textContent = '';
+    document.getElementById('loginTitle').textContent = 'Sign in';
+    document.getElementById('loginSub').textContent = 'Enter your email to receive a one-time code.';
+    document.getElementById('loginBtnSend').disabled = false;
+    document.getElementById('loginBtnVerify').disabled = false;
+}
+
+async function authSendCode() {
+    let email = document.getElementById('loginEmail').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        document.getElementById('loginMsg').className = 'login-msg err';
+        document.getElementById('loginMsg').textContent = 'Enter a valid email address.';
+        return;
+    }
+    let btn = document.getElementById('loginBtnSend');
+    let msg = document.getElementById('loginMsg');
+    btn.disabled = true;
+    msg.className = 'login-msg';
+    msg.textContent = 'Sending code…';
+    try {
+        let r = await fetch('/api/login/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+        let d = await r.json();
+        if (r.ok) {
+            msg.className = 'login-msg ok';
+            msg.textContent = d.message || 'Code sent.';
+            document.getElementById('loginEmailStep').style.display = 'none';
+            document.getElementById('loginOtpStep').style.display = 'block';
+            document.getElementById('loginBackBtn').style.display = 'inline-block';
+            document.getElementById('loginTitle').textContent = 'Enter the code';
+            document.getElementById('loginSub').textContent = 'We emailed a 6-digit code to ' + email + '.';
+            document.getElementById('loginOtp').focus();
+        } else {
+            msg.className = 'login-msg err';
+            msg.textContent = d.error || 'Failed to send code.';
+        }
+    } catch (e) {
+        msg.className = 'login-msg err';
+        msg.textContent = 'Network error. Try again.';
+    }
+    btn.disabled = false;
+}
+
+async function authVerifyCode() {
+    let email = document.getElementById('loginEmail').value.trim();
+    let otp = document.getElementById('loginOtp').value.trim();
+    let btn = document.getElementById('loginBtnVerify');
+    let msg = document.getElementById('loginOtpMsg');
+    if (!otp || otp.length !== 6) {
+        msg.className = 'login-msg err';
+        msg.textContent = 'Enter the 6-digit code.';
+        return;
+    }
+    btn.disabled = true;
+    msg.className = 'login-msg';
+    msg.textContent = 'Verifying…';
+    try {
+        let fp = await computeFingerprint();
+        let r = await fetch('/api/login/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, otp, device: fp }) });
+        let d = await r.json();
+        if (r.ok) {
+            msg.className = 'login-msg ok';
+            msg.textContent = 'Signed in.';
+            AUTH.authenticated = true;
+            AUTH.user = d.user || null;
+            showApp();
+        } else {
+            msg.className = 'login-msg err';
+            msg.textContent = d.error || 'Wrong code.';
+        }
+    } catch (e) {
+        msg.className = 'login-msg err';
+        msg.textContent = 'Network error. Try again.';
+    }
+    btn.disabled = false;
+}
+
+function authBackToEmail() {
+    document.getElementById('loginOtpStep').style.display = 'none';
+    document.getElementById('loginEmailStep').style.display = 'block';
+    document.getElementById('loginBackBtn').style.display = 'none';
+    document.getElementById('loginMsg').textContent = '';
+    document.getElementById('loginOtpMsg').textContent = '';
+}
+
+async function authLogout() {
+    try { await fetch('/api/logout', { method: 'POST' }); } catch {}
+    AUTH.authenticated = false;
+    AUTH.user = null;
+    let wm = document.getElementById('wmOverlay');
+    if (wm) wm.classList.remove('visible');
+    let lb = document.getElementById('logoutBtn');
+    if (lb) lb.style.display = 'none';
+    stopDeterrents();
+    showLogin();
+}
+
+function computeFingerprint() {
+    try {
+        let canvas = document.createElement('canvas');
+        canvas.width = 220; canvas.height = 30;
+        let ctx = canvas.getContext('2d');
+        ctx.textBaseline = 'top';
+        ctx.font = '14px Arial';
+        ctx.fillStyle = '#f60';
+        ctx.fillRect(0, 0, 120, 30);
+        ctx.fillStyle = '#069';
+        ctx.fillText('WM-0x6a1f', 2, 4);
+        let data = canvas.toDataURL();
+        let arr = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data)));
+        let hex = Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+        return Promise.resolve({
+            screen: screen.width + 'x' + screen.height,
+            lang: (navigator.language || '') + '/' + (navigator.languages ? navigator.languages.join(',') : ''),
+            tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })(),
+            fp: hex
+        });
+    } catch (e) {
+        return Promise.resolve({ screen: (screen ? screen.width + 'x' + screen.height : ''), lang: navigator.language || '', tz: '', fp: '' });
+    }
+}
+
+/* ── Security page ── */
+async function loadSecurityPage() {
+    try {
+        let [s, l] = await Promise.all([
+            fetch('/api/security/sessions').then(r => r.json()).catch(() => ({ sessions: [] })),
+            fetch('/api/security/logins').then(r => r.json()).catch(() => ({ logins: [], count: 0 }))
+        ]);
+        let sb = document.getElementById('secSessionsBody');
+        sb.innerHTML = '';
+        if (!s.sessions || !s.sessions.length) {
+            sb.innerHTML = '<tr><td colspan="5" style="color:var(--text2)">No active sessions.</td></tr>';
+        } else {
+            s.sessions.forEach(sess => {
+                let exp = new Date(sess.expires).getTime();
+                let expiring = exp > Date.now() ? 'now' : 'old';
+                sb.innerHTML += '<tr class="sec-row"><td>' + escH(sess.device || 'Unknown') + '</td><td>' + escH(sess.ip || '—') + '</td><td>' + (sess.lastSeen ? new Date(sess.lastSeen).toLocaleString() : '—') + '</td><td>' + (sess.created ? new Date(sess.created).toLocaleString() : '—') + '</td><td><button class="sec-btn" onclick="secRevoke(\'' + escH(sess.token) + '\')">Sign out</button></td></tr>';
+            });
+        }
+        let lb = document.getElementById('secLoginsBody');
+        lb.innerHTML = '';
+        let cnt = document.getElementById('secLoginCount');
+        if (cnt) cnt.textContent = l.count ? ('— ' + l.count + ' successful sign-in' + (l.count === 1 ? '' : 's')) : '';
+        if (!l.logins || !l.logins.length) {
+            lb.innerHTML = '<tr><td colspan="4" style="color:var(--text2)">No sign-in history yet.</td></tr>';
+        } else {
+            l.logins.forEach(ln => {
+                let cls = ln.success ? 'now' : 'fail';
+                let txt = ln.success ? 'Success' : 'Failed';
+                lb.innerHTML += '<tr><td>' + escH(ln.device_label || 'Unknown') + '</td><td>' + escH(ln.ip || '—') + '</td><td>' + new Date(ln.created_at).toLocaleString() + '</td><td><span class="sec-badge ' + cls + '">' + txt + '</span></td></tr>';
+            });
+        }
+    } catch (e) {}
+}
+
+async function secRevoke(token) {
+    try {
+        await fetch('/api/security/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+        loadSecurityPage();
+    } catch (e) {}
+}
+
+async function secLogoutAll() {
+    try {
+        await fetch('/api/logout-all', { method: 'POST' });
+        loadSecurityPage();
+        showToast('Other devices signed out.');
+    } catch (e) {}
+}
+
+/* ── Watermark ── */
+let wmTimer = null;
+function startWatermark() {
+    let overlay = document.getElementById('wmOverlay');
+    if (!overlay) return;
+    overlay.innerHTML = '';
+    let text = 'Legacy Automotive';
+    if (AUTH.user) {
+        text = (AUTH.user.name || '') + (AUTH.user.email ? ' · ' + AUTH.user.email : '');
+        if (AUTH.user.lastLogin) text += ' · ' + AUTH.user.lastLogin;
+    }
+    let cols = Math.max(2, Math.ceil(window.innerWidth / 320));
+    let rows = Math.max(2, Math.ceil(window.innerHeight / 180));
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            let d = document.createElement('div');
+            d.className = 'wm-cell';
+            d.textContent = text;
+            d.style.left = (c * 320 + (r % 2 ? 90 : 0)) + 'px';
+            d.style.top = (r * 180) + 'px';
+            d.style.transform = 'rotate(-28deg)';
+            overlay.appendChild(d);
+        }
+    }
+}
+function refreshWatermark() { if (wmTimer) clearTimeout(wmTimer); wmTimer = setTimeout(startWatermark, 200); }
+window.addEventListener('resize', refreshWatermark);
+
+/* ── Anti-screenshot deterrents ── */
+let deterrentsOn = false;
+function onBlur() {
+    if (!deterrentsOn) return;
+    if (document.hidden) document.body.classList.add('screen-blur');
+}
+function onFocus() {
+    if (!deterrentsOn) return;
+    document.body.classList.remove('screen-blur');
+}
+function startDeterrents() {
+    if (deterrentsOn) return;
+    deterrentsOn = true;
+    document.addEventListener('visibilitychange', onBlur);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('contextmenu', function(e) { e.preventDefault(); return false; });
+    document.addEventListener('selectstart', function(e) { e.preventDefault(); });
+    document.addEventListener('dragstart', function(e) { e.preventDefault(); });
+    document.addEventListener('copy', function(e) { e.preventDefault(); });
+    document.addEventListener('cut', function(e) { e.preventDefault(); });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(e.key.toUpperCase())) || (e.ctrlKey && e.key.toUpperCase() === 'U')) {
+            e.preventDefault();
+        }
+    });
+}
+function stopDeterrents() {
+    deterrentsOn = false;
+    document.body.classList.remove('screen-blur');
+}
 </script>
 <div class="sd-modal-overlay" id="sdModalOverlay" onclick="if(event.target===this)sdCloseModal()">
   <div class="sd-modal" id="sdModal">
