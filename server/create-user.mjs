@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS app_users (
 async function main() {
     const args = process.argv.slice(2);
     const get = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
-    const action = get('action', get('email') ? 'add' : 'list');
+    const action = args.includes('--remove') ? 'remove' : (args.includes('--add') ? 'add' : 'list');
     const email = get('email', '');
     const name = get('name', '');
     const list = args.includes('--list');
