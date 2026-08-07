@@ -201,7 +201,9 @@ create table mst_gst_effective_rate
  nature_of_transaction nvarchar(64),
  nature_of_goods nvarchar(64),
  supply_type nvarchar(64),
- taxability nvarchar(64)
+ taxability nvarchar(64),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table mst_opening_batch_allocation
@@ -212,7 +214,9 @@ create table mst_opening_batch_allocation
  opening_rate decimal(15,4),
  opening_value decimal(17,2),
  godown nvarchar(1024),
- manufactured_on date
+ manufactured_on date,
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table mst_opening_bill_allocation
@@ -222,28 +226,36 @@ create table mst_opening_bill_allocation
  bill_date date,
  name nvarchar(1024),
  bill_credit_period int,
- is_advance tinyint
+ is_advance tinyint,
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_closingstock_ledger
 (
  ledger nvarchar(1024),
  stock_date date,
- stock_value decimal(17,2)
+ stock_value decimal(17,2),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table mst_stockitem_standard_cost
 (
  item nvarchar(1024),
  date date,
- rate decimal(15,4)
+ rate decimal(15,4),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table mst_stockitem_standard_price
 (
  item nvarchar(1024),
  date date,
- rate decimal(15,4)
+ rate decimal(15,4),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_voucher
@@ -272,7 +284,9 @@ create table trn_accounting
  currency nvarchar(16),
  cgst_amount decimal(17,2) default 0,
  sgst_amount decimal(17,2) default 0,
- igst_amount decimal(17,2) default 0
+ igst_amount decimal(17,2) default 0,
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_inventory
@@ -290,7 +304,9 @@ create table trn_inventory
  order_duedate date,
  cgst_amount decimal(17,2) default 0,
  sgst_amount decimal(17,2) default 0,
- igst_amount decimal(17,2) default 0
+ igst_amount decimal(17,2) default 0,
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_cost_centre
@@ -298,7 +314,9 @@ create table trn_cost_centre
  guid varchar(64),
  ledger nvarchar(1024),
  costcentre nvarchar(1024),
- amount decimal(17,2)
+ amount decimal(17,2),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_cost_category_centre
@@ -307,7 +325,9 @@ create table trn_cost_category_centre
  ledger nvarchar(1024),
  costcategory nvarchar(1024),
  costcentre nvarchar(1024),
- amount decimal(17,2)
+ amount decimal(17,2),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_cost_inventory_category_centre
@@ -317,7 +337,9 @@ create table trn_cost_inventory_category_centre
  item nvarchar(1024),
  costcategory nvarchar(1024),
  costcentre nvarchar(1024),
- amount decimal(17,2)
+ amount decimal(17,2),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_bill
@@ -327,7 +349,9 @@ create table trn_bill
  name nvarchar(1024),
  amount decimal(17,2),
  billtype nvarchar(256),
- bill_credit_period int
+ bill_credit_period int,
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_bank
@@ -339,7 +363,9 @@ create table trn_bank
  instrument_number nvarchar(1024),
  bank_name nvarchar(64),
  amount decimal(17,2),
- bankers_date date
+ bankers_date date,
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_batch
@@ -351,7 +377,9 @@ create table trn_batch
  amount decimal(17,2),
  godown nvarchar(1024),
  destination_godown nvarchar(1024),
- tracking_number nvarchar(1024)
+ tracking_number nvarchar(1024),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_inventory_additional_cost
@@ -360,7 +388,9 @@ create table trn_inventory_additional_cost
  ledger nvarchar(1024),
  amount decimal(17,2),
  additional_allocation_type nvarchar(32),
- rate_of_invoice_tax decimal(9,4)
+ rate_of_invoice_tax decimal(9,4),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_employee
@@ -369,7 +399,9 @@ create table trn_employee
  category nvarchar(1024),
  employee_name nvarchar(1024),
  amount decimal(17,2),
- employee_sort_order int
+ employee_sort_order int,
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_payhead
@@ -380,7 +412,9 @@ create table trn_payhead
  employee_sort_order int,
  payhead_name nvarchar(1024),
  payhead_sort_order int,
- amount decimal(17,2)
+ amount decimal(17,2),
+ id bigint not null auto_increment,
+ primary key (id)
 );
 
 create table trn_attendance
@@ -389,5 +423,7 @@ create table trn_attendance
  employee_name nvarchar(1024),
  attendancetype_name nvarchar(1024),
  time_value decimal(17,2),
- type_value decimal(17,2)
+ type_value decimal(17,2),
+ id bigint not null auto_increment,
+ primary key (id)
 );

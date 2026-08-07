@@ -6804,6 +6804,24 @@ ${scripts}
 </body>
 </html>`;
 }
+
+/* ── Cloud deploy mode: skip Tally connect page ────────────── */
+function initDeployMode() {
+    fetch('/api/deploy-mode').then(r => r.json()).then(mode => {
+        if (!mode.cloud) return;
+        let cp = document.getElementById('connectPage');
+        let app = document.getElementById('appLayout');
+        if (cp) cp.classList.add('hidden');
+        if (app) app.classList.remove('hidden');
+        let scan = document.querySelector('.menu-item[data-page="step2"]');
+        let review = document.querySelector('.menu-item[data-page="step3"]');
+        if (scan) scan.style.display = 'none';
+        if (review) review.style.display = 'none';
+        currentStep = 1;
+        switchPage('dashboard');
+    }).catch(() => {});
+}
+window.addEventListener('DOMContentLoaded', initDeployMode);
 </script>
 <div class="sd-modal-overlay" id="sdModalOverlay" onclick="if(event.target===this)sdCloseModal()">
   <div class="sd-modal" id="sdModal">

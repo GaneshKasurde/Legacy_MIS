@@ -303,7 +303,7 @@ class _database {
                                     lstValues[i] = targetFieldValue;
                                 }
                                 else if (targetFieldType == 'date') {
-                                    lstValues[i] = targetFieldValue == 'ñ' ? 'NULL' : `'${targetFieldValue}'`;
+                                    lstValues[i] = (targetFieldValue == 'ñ' || targetFieldValue.trim() == '') ? 'NULL' : `'${targetFieldValue}'`;
                                 }
                                 else if (targetFieldType == 'number' || targetFieldType == 'logical' || targetFieldType == 'amount' || targetFieldType == 'quantity' || targetFieldType == 'rate') {
                                     lstValues[i] = (targetFieldValue == 'ñ' || targetFieldValue == '') ? 'NULL' : targetFieldValue;
@@ -525,6 +525,7 @@ class _database {
             let sqlQuery = fs.readFileSync(scriptFileName, 'utf-8')
             try {
                 if (this.config.technology == 'mssql') {
+                    sqlQuery = sqlQuery.replace(/,?\s*id\s+bigint\s+not\s+null\s+auto_increment,?\s*primary\s+key\s*\(\s*id\s*\)/gi, ''); //strip MySQL-specific auto-increment primary key column
                     await this.executeMssql(sqlQuery);
                 }
                 else if (this.config.technology == 'mysql') {
@@ -537,6 +538,7 @@ class _database {
                 else if (this.config.technology == 'postgres') {
                     sqlQuery = sqlQuery.replace(/nvarchar/gi, 'varchar'); //replace nvarchar with varchart for PostgreSQL
                     sqlQuery = sqlQuery.replace(/tinyint/gi, 'smallint'); //replace tinyint with smallint for PostgreSQL
+                    sqlQuery = sqlQuery.replace(/,?\s*id\s+bigint\s+not\s+null\s+auto_increment,?\s*primary\s+key\s*\(\s*id\s*\)/gi, ''); //strip MySQL-specific auto-increment primary key column
                     await this.executePostgres(sqlQuery);
                 }
                 resolve();

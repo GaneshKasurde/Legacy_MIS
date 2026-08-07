@@ -632,46 +632,58 @@ class _tally {
     }
     postTallyXML(msg) {
         return new Promise((resolve, reject) => {
-            try {
-                let req = http.request({
-                    hostname: this.config.server,
-                    port: this.config.port,
-                    path: '',
-                    method: 'POST',
-                    headers: {
-                        'Content-Length': Buffer.byteLength(msg, 'utf8'),
-                        'Content-Type': 'text/xml'
-                    }
-                }, (res) => {
-                    let data = '';
-                    res
-                        .setEncoding('utf8')
-                        .on('data', (chunk) => {
-                        let result = chunk.toString() || '';
-                        data += result;
-                    })
-                        .on('end', () => {
-                        resolve(data);
-                    })
-                        .on('error', (httpErr) => {
-                        logger.logMessage('Unable to connect with Tally. Ensure tally XML port is enabled');
-                        logger.logError('tally.postTallyXML()', httpErr['message'] || '');
-                        reject(httpErr);
+            const attempt = (retriesLeft) => {
+                try {
+                    let req = http.request({
+                        hostname: this.config.server,
+                        port: this.config.port,
+                        path: '',
+                        method: 'POST',
+                        headers: {
+                            'Content-Length': Buffer.byteLength(msg, 'utf8'),
+                            'Content-Type': 'text/xml'
+                        }
+                    }, (res) => {
+                        let data = '';
+                        res
+                            .setEncoding('utf8')
+                            .on('data', (chunk) => {
+                            let result = chunk.toString() || '';
+                            data += result;
+                        })
+                            .on('end', () => {
+                            resolve(data);
+                        })
+                            .on('error', (httpErr) => {
+                            logger.logMessage('Unable to connect with Tally. Ensure tally XML port is enabled');
+                            logger.logError('tally.postTallyXML()', httpErr['message'] || '');
+                            reject(httpErr);
+                        });
                     });
-                });
-                req.on('error', (reqError) => {
-                    logger.logMessage('Unable to connect with Tally. Ensure tally XML port is enabled');
-                    logger.logError('tally.postTallyXML()', reqError['message'] || '');
-                    reject(reqError);
-                });
-                req.setTimeout(this.config.timeout || 30000, () => { req.destroy(); reject('Tally request timed out'); });
-                req.write(msg, 'utf8');
-                req.end();
-            }
-            catch (err) {
-                logger.logError('tally.postTallyXML()', err);
-                reject(err);
-            }
+                    req.on('error', (reqError) => {
+                        logger.logMessage('Unable to connect with Tally. Ensure tally XML port is enabled');
+                        logger.logError('tally.postTallyXML()', reqError['message'] || '');
+                        reject(reqError);
+                    });
+                    req.setTimeout(this.config.timeout || 120000, () => {
+                        req.destroy();
+                        if (retriesLeft > 0) {
+                            logger.logMessage('Tally request timed out. Retrying...');
+                            setTimeout(() => attempt(retriesLeft - 1), 5000);
+                        }
+                        else {
+                            reject('Tally request timed out');
+                        }
+                    });
+                    req.write(msg, 'utf8');
+                    req.end();
+                }
+                catch (err) {
+                    logger.logError('tally.postTallyXML()', err);
+                    reject(err);
+                }
+            };
+            attempt(1);
         });
     }
     ;
@@ -765,6 +777,7 @@ class _tally {
             retval = retval.replace(/&apos;/g, "'"); //escape ampersand
             retval = retval.replace(/&tab;/g, ''); //strip out tab if any
             retval = retval.replace(/&#\d+;/g, ""); //remove all unreadable character escapes
+            retval = retval.replace(/\ufffd/g, 'ñ'); //normalize null date marker (some Tally versions emit U+FFFD instead of ñ)
         }
         catch (err) {
             logger.logError('tally.processTdlOutputManipulation()', err);

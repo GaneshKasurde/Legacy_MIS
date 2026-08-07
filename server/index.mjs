@@ -80,7 +80,20 @@ function findConfig() {
     return null;
 }
 
-function readConfig() { return findConfig() || { database: {}, tally: {} }; }
+function readConfig() {
+    let cfg = findConfig() || { database: {}, tally: {} };
+    let hasEnv = process.env.DB_HOST || process.env.DB_PORT || process.env.DB_SCHEMA || process.env.DB_USER || process.env.DB_PASSWORD;
+    if (hasEnv) {
+        cfg.database = cfg.database || {};
+        if (process.env.DB_HOST) cfg.database.server = process.env.DB_HOST;
+        if (process.env.DB_PORT) cfg.database.port = parseInt(process.env.DB_PORT, 10) || cfg.database.port;
+        if (process.env.DB_SCHEMA) cfg.database.schema = process.env.DB_SCHEMA;
+        if (process.env.DB_USER) cfg.database.username = process.env.DB_USER;
+        if (process.env.DB_PASSWORD) cfg.database.password = process.env.DB_PASSWORD;
+        cfg.database.technology = process.env.DB_TECHNOLOGY || cfg.database.technology || 'mysql';
+    }
+    return cfg;
+}
 
 function writeConfig(cfg) {
     let dirs = [__dirname, path.join(__dirname, '..'), process.cwd()];
@@ -182,6 +195,7 @@ async function getPool() {
         pool = mysql.createPool({
             host: cfg.server, port: cfg.port, database: cfg.schema,
             user: cfg.username, password: cfg.password,
+            ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
             waitForConnections: true, connectionLimit: 5, connectTimeout: 5000
         });
         await pool.query('SELECT 1');
@@ -212,7 +226,7 @@ async function getPool() {
         pool = null;
         try {
             let cfg = readConfig().database;
-            let tmp = mysql.createPool({ host: cfg.server, port: cfg.port, user: cfg.username, password: cfg.password, connectionLimit: 2, connectTimeout: 5000 });
+            let tmp = mysql.createPool({ host: cfg.server, port: cfg.port, user: cfg.username, password: cfg.password, ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
             let [candidates] = await tmp.query("SELECT TABLE_SCHEMA s FROM information_schema.TABLES WHERE TABLE_NAME = 'trn_voucher' AND TABLE_SCHEMA NOT IN ('mysql','information_schema','performance_schema','sys')");
             let best = { s: '', cnt: 0 };
             for (let c of candidates) {
@@ -222,11 +236,12 @@ async function getPool() {
             if (best.s) {
                 dbSchema = best.s;
                 cfg.schema = dbSchema;
-                pool = mysql.createPool({
-                    host: cfg.server, port: cfg.port, database: cfg.schema,
-                    user: cfg.username, password: cfg.password,
-                    waitForConnections: true, connectionLimit: 5, connectTimeout: 5000
-                });
+        pool = mysql.createPool({
+            host: cfg.server, port: cfg.port, database: cfg.schema,
+            user: cfg.username, password: cfg.password,
+            ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+            waitForConnections: true, connectionLimit: 5, connectTimeout: 5000
+        });
                 await pool.query('SELECT 1');
                 try { await pool.query(VIEW_SQL); } catch (e) { console.error('View error:', e.message); }
                 try {
@@ -266,6 +281,7 @@ async function setActiveDatabase(schemaName) {
         pool = mysql.createPool({
             host: cfg.server, port: cfg.port, database: cfg.schema,
             user: cfg.username, password: cfg.password,
+            ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
             waitForConnections: true, connectionLimit: 5, connectTimeout: 5000
         });
         await pool.query('SELECT 1');
@@ -560,7 +576,7 @@ app.post('/api/scan', async (req, res) => {
             let dbName = companyName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').substring(0, 64);
             if (!dbName) dbName = 'tally_workspace';
             let cfg = readConfig();
-            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, connectionLimit: 2, connectTimeout: 5000 });
+            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, ssl: cfg.database.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
             await tmp.query('CREATE DATABASE IF NOT EXISTS `' + dbName + '`');
             await tmp.end();
             cfg.database.schema = dbName;
@@ -610,7 +626,7 @@ app.post('/api/scan-stream', async (req, res) => {
             let dbName = companyName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').substring(0, 64);
             if (!dbName) dbName = 'tally_workspace';
             let cfg = readConfig();
-            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, connectionLimit: 2, connectTimeout: 5000 });
+            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, ssl: cfg.database.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
             await tmp.query('CREATE DATABASE IF NOT EXISTS `' + dbName + '`');
             await tmp.end();
             cfg.database.schema = dbName;
@@ -719,7 +735,7 @@ app.post('/api/scan-all', async (req, res) => {
             let dbName = companyName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').substring(0, 64);
             if (!dbName) dbName = 'tally_workspace';
             let cfg = readConfig();
-            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, connectionLimit: 2, connectTimeout: 5000 });
+            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, ssl: cfg.database.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
             await tmp.query('CREATE DATABASE IF NOT EXISTS `' + dbName + '`');
             await tmp.end();
             cfg.database.schema = dbName;
@@ -753,7 +769,7 @@ app.get('/api/databases', async (req, res) => {
     let cfg = readConfig().database;
     let tmp;
     try {
-        tmp = mysql.createPool({ host: cfg.server, port: cfg.port, user: cfg.username, password: cfg.password, connectionLimit: 2, connectTimeout: 5000 });
+        tmp = mysql.createPool({ host: cfg.server, port: cfg.port, user: cfg.username, password: cfg.password, ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
         await tmp.query('SELECT 1');
     } catch { return res.json({ databases: [], active: dbSchema || '' }); }
     try {
@@ -773,6 +789,10 @@ app.post('/api/select-database', async (req, res) => {
     let ok = await setActiveDatabase(name);
     if (ok) res.json({ success: true, database: dbSchema });
     else res.status(500).json({ error: 'Failed to connect to ' + name });
+});
+
+app.get('/api/deploy-mode', (req, res) => {
+    res.json({ cloud: (process.env.DEPLOY_MODE === 'cloud') });
 });
 
 app.get('/api/status', async (req, res) => {
@@ -4366,9 +4386,9 @@ process.on('unhandledRejection', (reason) => {
     console.error('Unhandled Rejection:', reason);
 });
 
-app.listen(3001, () => {
-    console.log('Dashboard: http://localhost:3001');
-    let url = 'http://localhost:3001';
+app.listen(process.env.PORT || 3001, () => {
+    console.log('Dashboard: http://localhost:' + (process.env.PORT || 3001));
+    let url = 'http://localhost:' + (process.env.PORT || 3001);
     try {
         if (process.platform === 'win32') {
             execSync('cmd /c start "" "' + url + '"', { timeout: 5000, windowsHide: true });

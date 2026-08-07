@@ -1,12 +1,15 @@
 {
   "database": {
     "technology": "mysql",
-    "server": "localhost",
-    "port": 3306,
-    "schema": "legacy_automotive",
-    "username": "root",
+    "server": "mysql-247756a-ganeshkasurde26-84b8.g.aivencloud.com",
+    "port": 25711,
+    "schema": "defaultdb",
+    "username": "avnadmin",
     "password": "CHANGE_ME",
-    "loadmethod": "file"
+    "loadmethod": "file",
+    "ssl": {
+      "ca": "ca.pem"
+    }
   },
   "tally": {
     "server": "localhost",
