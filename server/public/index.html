@@ -1009,6 +1009,8 @@ td.neg { color:var(--error); }
 #wmOverlay.visible { display:block; }
 .wm-cell { position:absolute; font-size:16px; font-weight:600; color:rgba(127,127,127,.12); white-space:nowrap; user-select:none; -webkit-user-select:none; pointer-events:none; }
 body.screen-blur .main-content, body.screen-blur #appLayout { filter:blur(14px) saturate(.7); transition:filter .2s; }
+body.guard-blank > * { visibility:hidden !important; }
+body.guard-blank { background:var(--bg); }
 body { -webkit-user-select:none; -moz-user-select:none; user-select:none; }
 img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto; }
 ::selection { background:transparent; }
@@ -2074,6 +2076,17 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
           <table class="sec-table">
             <thead><tr><th>Device</th><th>IP</th><th>Time</th><th>Status</th></tr></thead>
             <tbody id="secLoginsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="sec-card">
+        <h3>Screenshot / print attempts <span id="secGuardCount" style="font-size:12px;color:var(--text2);font-weight:400"></span></h3>
+        <p style="font-size:12px;color:var(--text2);margin:0 0 12px 0">Any attempt to screenshot or print this dashboard is logged here.</p>
+        <div style="overflow-x:auto">
+          <table class="sec-table">
+            <thead><tr><th>Email</th><th>Page</th><th>Type</th><th>Time</th></tr></thead>
+            <tbody id="secGuardBody"></tbody>
           </table>
         </div>
       </div>
@@ -7091,9 +7104,10 @@ async function computeFingerprint() {
 /* ── Security page ── */
 async function loadSecurityPage() {
     try {
-        let [s, l] = await Promise.all([
+        let [s, l, g] = await Promise.all([
             fetch('/api/security/sessions').then(r => r.json()).catch(() => ({ sessions: [] })),
-            fetch('/api/security/logins').then(r => r.json()).catch(() => ({ logins: [], count: 0 }))
+            fetch('/api/security/logins').then(r => r.json()).catch(() => ({ logins: [], count: 0 })),
+            fetch('/api/security/guard-events').then(r => r.json()).catch(() => ({ events: [] }))
         ]);
         let sb = document.getElementById('secSessionsBody');
         sb.innerHTML = '';
@@ -7117,6 +7131,20 @@ async function loadSecurityPage() {
                 let cls = ln.success ? 'now' : 'fail';
                 let txt = ln.success ? 'Success' : 'Failed';
                 lb.innerHTML += '<tr><td>' + escH(ln.device_label || 'Unknown') + '</td><td>' + escH(ln.ip || '—') + '</td><td>' + new Date(ln.created_at).toLocaleString() + '</td><td><span class="sec-badge ' + cls + '">' + txt + '</span></td></tr>';
+            });
+        }
+        let gb = document.getElementById('secGuardBody');
+        gb.innerHTML = '';
+        let gc = document.getElementById('secGuardCount');
+        if (gc) gc.textContent = g.events && g.events.length ? ('— ' + g.events.length + ' recent') : '';
+        if (!g.events || !g.events.length) {
+            gb.innerHTML = '<tr><td colspan="4" style="color:var(--text2)">No screenshot/print attempts detected.</td></tr>';
+        } else {
+            let kinds = { screenshot: 'Screenshot', print: 'Print', blur: 'Blur / tab switch' };
+            g.events.forEach(ev => {
+                let cls = ev.kind === 'screenshot' ? 'fail' : (ev.kind === 'print' ? 'now' : 'old');
+                let txt = kinds[ev.kind] || ev.kind;
+                gb.innerHTML += '<tr><td>' + escH(ev.email || '—') + '</td><td>' + escH(ev.page || '—') + '</td><td><span class="sec-badge ' + cls + '">' + escH(txt) + '</span></td><td>' + new Date(ev.created_at).toLocaleString() + '</td></tr>';
             });
         }
     } catch (e) {}
@@ -7167,13 +7195,40 @@ window.addEventListener('resize', refreshWatermark);
 
 /* ── Anti-screenshot deterrents ── */
 let deterrentsOn = false;
+let guardTimer = null;
+function guardCurrentPage() {
+    let lbl = document.getElementById('pageLabel');
+    return lbl ? (lbl.textContent || '').trim() || 'Dashboard' : 'Dashboard';
+}
+function guardBlank(durationMs) {
+    document.body.classList.add('guard-blank');
+    if (guardTimer) clearTimeout(guardTimer);
+    guardTimer = setTimeout(function() { document.body.classList.remove('guard-blank'); }, durationMs);
+}
+let guardLogThrottle = {};
+function guardLog(kind) {
+    let now = Date.now();
+    let key = kind + ':' + guardCurrentPage();
+    if (guardLogThrottle[key] && now - guardLogThrottle[key] < 5000) return;
+    guardLogThrottle[key] = now;
+    try {
+        fetch('/api/security/guard-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind: kind, page: guardCurrentPage() })
+        }).catch(() => {});
+    } catch (e) {}
+}
 function onBlur() {
     if (!deterrentsOn) return;
-    if (document.hidden) document.body.classList.add('screen-blur');
+    document.body.classList.add('screen-blur');
+    guardBlank(60000);
+    guardLog('blur');
 }
 function onFocus() {
     if (!deterrentsOn) return;
     document.body.classList.remove('screen-blur');
+    document.body.classList.remove('guard-blank');
 }
 function startDeterrents() {
     if (deterrentsOn) return;
@@ -7190,11 +7245,26 @@ function startDeterrents() {
         if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(e.key.toUpperCase())) || (e.ctrlKey && e.key.toUpperCase() === 'U')) {
             e.preventDefault();
         }
+        if (e.key === 'PrintScreen' || e.key === 'PrtScn' || e.code === 'PrintScreen') {
+            guardBlank(800);
+            guardLog('screenshot');
+        }
+        if (e.ctrlKey && e.key.toUpperCase() === 'P') {
+            guardLog('print');
+        }
+    });
+    window.addEventListener('beforeprint', function() {
+        guardBlank(2000);
+        guardLog('print');
+    });
+    window.addEventListener('afterprint', function() {
+        document.body.classList.remove('guard-blank');
     });
 }
 function stopDeterrents() {
     deterrentsOn = false;
     document.body.classList.remove('screen-blur');
+    document.body.classList.remove('guard-blank');
 }
 </script>
 <div class="sd-modal-overlay" id="sdModalOverlay" onclick="if(event.target===this)sdCloseModal()">

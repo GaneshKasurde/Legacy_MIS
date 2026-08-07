@@ -65,6 +65,14 @@ CREATE TABLE IF NOT EXISTS app_login_log (
     success TINYINT(1) DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     KEY idx_log_user (user_id, created_at)
+);
+CREATE TABLE IF NOT EXISTS app_guard_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    kind VARCHAR(20) DEFAULT 'screenshot',
+    page VARCHAR(128) DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_guard_user (user_id, created_at)
 )`;
 
 async function ensureAuthTables(p) {
@@ -309,6 +317,32 @@ app.post('/api/security/revoke', async (req, res) => {
         if (p && token) await p.query('DELETE FROM app_sessions WHERE user_id = ? AND token_hash = ?', [req.auth.userId, token]);
         res.json({ ok: true });
     } catch { res.json({ ok: true }); }
+});
+
+// ── Screenshot / print attempt logging (anti-screenshot deterrent audit) ──
+app.post('/api/security/guard-event', async (req, res) => {
+    try {
+        const kind = ['screenshot', 'print', 'blur'].includes(String((req.body || {}).kind)) ? String((req.body || {}).kind) : 'screenshot';
+        const page = String((req.body || {}).page || '').slice(0, 128);
+        let p = await getPool();
+        if (p) await p.query('INSERT INTO app_guard_log (user_id, kind, page) VALUES (?, ?, ?)', [req.auth.userId, kind, page]);
+        res.json({ ok: true });
+    } catch { res.json({ ok: true }); }
+});
+
+app.get('/api/security/guard-events', async (req, res) => {
+    try {
+        let p = await getPool();
+        if (!p) return res.json({ events: [] });
+        const [rows] = await p.query(
+            `SELECT g.id, g.kind, g.page, g.created_at, u.email, u.name
+             FROM app_guard_log g JOIN app_users u ON u.id = g.user_id
+             WHERE g.user_id = ? ORDER BY g.created_at DESC LIMIT 100`,
+            [req.auth.userId]);
+        res.json({ events: rows });
+    } catch (e) {
+        res.json({ events: [] });
+    }
 });
 
 // ── Composite hero vehicle image with background ──────────────
