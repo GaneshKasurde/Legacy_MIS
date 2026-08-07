@@ -91,6 +91,9 @@ function readConfig() {
         if (process.env.DB_USER) cfg.database.username = process.env.DB_USER;
         if (process.env.DB_PASSWORD) cfg.database.password = process.env.DB_PASSWORD;
         cfg.database.technology = process.env.DB_TECHNOLOGY || cfg.database.technology || 'mysql';
+        if (process.env.DB_SSL === '1' || /aivencloud\.com/i.test(String(process.env.DB_HOST || ''))) {
+            cfg.database.ssl = true;
+        }
     }
     return cfg;
 }
