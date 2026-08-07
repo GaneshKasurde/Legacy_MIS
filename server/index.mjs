@@ -68,7 +68,12 @@ CREATE TABLE IF NOT EXISTS app_login_log (
 )`;
 
 async function ensureAuthTables(p) {
-    try { await p.query(AUTH_TABLES_SQL); } catch (e) { console.error('Auth table error:', e.message); }
+    try {
+        for (const stmt of AUTH_TABLES_SQL.split(';')) {
+            const s = stmt.trim();
+            if (s) await p.query(s);
+        }
+    } catch (e) { console.error('Auth table error:', e.message); }
 }
 
 const SESSION_DAYS = 7;
@@ -161,12 +166,11 @@ app.post('/api/login/request', async (req, res) => {
         }
 
         const otp = generateOtp();
-        const expires = new Date(Date.now() + OTP_TTL_MS);
         let p = await getPool();
         if (!p) return res.status(500).json({ error: 'Database unavailable.' });
         await p.query('UPDATE app_otps SET used = 1 WHERE user_id = ? AND used = 0', [user.id]);
-        await p.query('INSERT INTO app_otps (user_id, otp_hash, expires_at) VALUES (?, ?, ?)',
-            [user.id, hashSecret(otp), expires.toISOString().slice(0, 19).replace('T', ' ')]);
+        await p.query('INSERT INTO app_otps (user_id, otp_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ' + Math.round(OTP_TTL_MS / 1000) + ' SECOND))',
+            [user.id, hashSecret(otp)]);
 
         const sent = await sendOtpEmail(user.email, user.name, otp);
         if (!sent.sent) {
@@ -194,13 +198,12 @@ app.post('/api/login/verify', async (req, res) => {
         let p = await getPool();
         if (!p) return res.status(500).json({ error: 'Database unavailable.' });
         const [rows] = await p.query(
-            'SELECT id, otp_hash, expires_at, attempts, used FROM app_otps WHERE user_id = ? AND used = 0 ORDER BY id DESC LIMIT 1',
+            'SELECT id, otp_hash, expires_at, attempts, used FROM app_otps WHERE user_id = ? AND used = 0 AND expires_at > NOW() ORDER BY id DESC LIMIT 1',
             [user.id]);
         const rec = rows[0];
 
         if (!rec) return res.status(401).json({ error: 'No active code. Request a new one.' });
         if (rec.used) return res.status(401).json({ error: 'Code already used. Request a new one.' });
-        if (new Date(rec.expires_at).getTime() < Date.now()) return res.status(401).json({ error: 'Code expired. Request a new one.' });
         if (rec.attempts >= OTP_MAX_ATTEMPTS) {
             await p.query('UPDATE app_otps SET used = 1 WHERE id = ?', [rec.id]);
             return res.status(401).json({ error: 'Too many wrong attempts. Request a new code.' });
@@ -221,10 +224,9 @@ app.post('/api/login/verify', async (req, res) => {
         const isNewDevice = prior[0].c > 0 && sameDevice[0].c === 0;
 
         const token = newToken();
-        const expires = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
         await p.query(
-            'INSERT INTO app_sessions (token_hash, user_id, device_label, device_fp, ip, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, NOW(), ?, NOW())',
-            [sha256(token), user.id, label, fp, ip, expires.toISOString().slice(0, 19).replace('T', ' ')]);
+            'INSERT INTO app_sessions (token_hash, user_id, device_label, device_fp, ip, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ' + SESSION_DAYS + ' DAY), NOW())',
+            [sha256(token), user.id, label, fp, ip]);
         await p.query('INSERT INTO app_login_log (user_id, device_label, ip, success) VALUES (?, ?, ?, 1)', [user.id, label, ip]);
 
         if (isNewDevice) {
@@ -269,7 +271,7 @@ app.get('/api/security/sessions', async (req, res) => {
         let p = await getPool();
         if (!p) return res.json({ sessions: [] });
         const [rows] = await p.query(
-            `SELECT id, token_hash, device_label, ip, created_at, expires_at, last_seen_at
+            `SELECT token_hash, device_label, ip, created_at, expires_at, last_seen_at
              FROM app_sessions WHERE user_id = ? ORDER BY last_seen_at DESC`,
             [req.auth.userId]);
         res.json({ sessions: rows.map(r => ({ token: r.token_hash, device: r.device_label, ip: r.ip, created: r.created_at, expires: r.expires_at, lastSeen: r.last_seen_at })) });
