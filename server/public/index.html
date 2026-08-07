@@ -1009,8 +1009,16 @@ td.neg { color:var(--error); }
 #wmOverlay.visible { display:block; }
 .wm-cell { position:absolute; font-size:16px; font-weight:600; color:rgba(127,127,127,.12); white-space:nowrap; user-select:none; -webkit-user-select:none; pointer-events:none; }
 body.screen-blur .main-content, body.screen-blur #appLayout { filter:blur(14px) saturate(.7); transition:filter .2s; }
-body.guard-blank > * { visibility:hidden !important; }
+body.guard-blank > *:not(#guardModal) { visibility:hidden !important; }
 body.guard-blank { background:var(--bg); }
+#guardModal { position:fixed; inset:0; z-index:10050; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.72); padding:20px; }
+#guardModal.visible { display:flex; }
+#guardModal .gm-card { background:#7F1D1D; border:2px solid #FCA5A5; border-radius:14px; padding:34px 40px; max-width:480px; text-align:center; box-shadow:0 18px 60px rgba(0,0,0,.5); }
+#guardModal .gm-icon { font-size:44px; margin-bottom:12px; }
+#guardModal h2 { margin:0 0 12px; color:#FEF2F2; font-size:20px; }
+#guardModal p { margin:0 0 6px; color:#FECACA; font-size:14px; line-height:1.55; }
+#guardModal .gm-btn { margin-top:18px; padding:9px 26px; background:#FCA5A5; color:#7F1D1D; border:none; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; }
+#guardModal .gm-btn:hover { background:#FED7D7; }
 body { -webkit-user-select:none; -moz-user-select:none; user-select:none; }
 img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto; }
 ::selection { background:transparent; }
@@ -1042,6 +1050,17 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
 
 <!-- WATERMARK OVERLAY -->
 <div id="wmOverlay"></div>
+
+<!-- SCREENSHOT WARNING MODAL -->
+<div id="guardModal">
+  <div class="gm-card">
+    <div class="gm-icon">&#9888;&#65039;</div>
+    <h2>Screenshot attempt blocked</h2>
+    <p id="guardModalMsg">Don't take screenshots of this dashboard.</p>
+    <p id="guardModalNote">You are being signed out. Re-login with your OTP code to continue.</p>
+    <button class="gm-btn" onclick="dismissGuardModal()">OK</button>
+  </div>
+</div>
 
 <!-- HEADER -->
 <div class="header">
@@ -7196,6 +7215,7 @@ window.addEventListener('resize', refreshWatermark);
 /* ── Anti-screenshot deterrents ── */
 let deterrentsOn = false;
 let guardTimer = null;
+let guardLogoutTimer = null;
 function guardCurrentPage() {
     let lbl = document.getElementById('pageLabel');
     return lbl ? (lbl.textContent || '').trim() || 'Dashboard' : 'Dashboard';
@@ -7219,11 +7239,36 @@ function guardLog(kind) {
         }).catch(() => {});
     } catch (e) {}
 }
+function dismissGuardModal() {
+    let m = document.getElementById('guardModal');
+    if (m) m.classList.remove('visible');
+}
+function showGuardModal(kind) {
+    let m = document.getElementById('guardModal');
+    if (!m) return;
+    let msg = document.getElementById('guardModalMsg');
+    let note = document.getElementById('guardModalNote');
+    if (kind === 'print') {
+        if (msg) msg.textContent = 'Printing is not allowed on this dashboard.';
+    } else {
+        if (msg) msg.textContent = 'Don\'t take screenshots of this dashboard.';
+    }
+    if (note) note.textContent = 'This attempt has been logged. You are being signed out for security.';
+    m.classList.add('visible');
+    guardLog(kind);
+}
+function guardTrigger(kind) {
+    if (!deterrentsOn) return;
+    showGuardModal(kind);
+    guardBlank(4000);
+    if (guardLogoutTimer) clearTimeout(guardLogoutTimer);
+    guardLogoutTimer = setTimeout(function() {
+        if (deterrentsOn) authLogout();
+    }, 2500);
+}
 function onBlur() {
     if (!deterrentsOn) return;
-    document.body.classList.add('screen-blur');
-    guardBlank(60000);
-    guardLog('blur');
+    guardTrigger('blur');
 }
 function onFocus() {
     if (!deterrentsOn) return;
@@ -7246,16 +7291,20 @@ function startDeterrents() {
             e.preventDefault();
         }
         if (e.key === 'PrintScreen' || e.key === 'PrtScn' || e.code === 'PrintScreen') {
-            guardBlank(800);
-            guardLog('screenshot');
+            e.preventDefault();
+            guardTrigger('screenshot');
+        }
+        if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            guardTrigger('screenshot');
         }
         if (e.ctrlKey && e.key.toUpperCase() === 'P') {
-            guardLog('print');
+            e.preventDefault();
+            guardTrigger('print');
         }
     });
     window.addEventListener('beforeprint', function() {
-        guardBlank(2000);
-        guardLog('print');
+        guardTrigger('print');
     });
     window.addEventListener('afterprint', function() {
         document.body.classList.remove('guard-blank');
@@ -7263,6 +7312,7 @@ function startDeterrents() {
 }
 function stopDeterrents() {
     deterrentsOn = false;
+    if (guardLogoutTimer) { clearTimeout(guardLogoutTimer); guardLogoutTimer = null; }
     document.body.classList.remove('screen-blur');
     document.body.classList.remove('guard-blank');
 }
