@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import nodemailer from 'nodemailer';
 
 export function hashSecret(value) {
     const salt = crypto.randomBytes(16).toString('hex');
@@ -68,53 +69,84 @@ export function deviceFingerprint(device) {
     return sha256(String(raw)).slice(0, 32);
 }
 
+let _gmailTransporter = null;
+function gmailTransporter() {
+    const user = process.env.GMAIL_USER;
+    const pass = process.env.GMAIL_APP_PASSWORD;
+    if (!user || !pass) return null;
+    if (!_gmailTransporter) {
+        _gmailTransporter = nodemailer.createTransport({
+            host: 'smtp.gmail.com',
+            port: 465,
+            secure: true,
+            auth: { user, pass }
+        });
+    }
+    return _gmailTransporter;
+}
+
+async function sendViaGmail({ to, cc, subject, html, text }) {
+    const transporter = gmailTransporter();
+    if (!transporter) return null;
+    const from = `Tally Dashboard <${process.env.GMAIL_USER}>`;
+    try {
+        await transporter.sendMail({ from, to, cc: cc || undefined, subject, html, text });
+        return { sent: true };
+    } catch (e) {
+        console.error('[Gmail] send failed:', e.message);
+        return { sent: false, error: e.message };
+    }
+}
+
 export async function sendOtpEmail(to, name, otp) {
+    const subject = 'Your login code';
+    const html = `<div style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;background:#f7f7f8;border-radius:12px;text-align:center">
+        <h2 style="color:#1f2937;margin:0 0 8px">Login code</h2>
+        <p style="color:#4b5563;font-size:14px">Hi ${name || 'there'}, use this code to sign in. It expires in 5 minutes.</p>
+        <div style="font-size:36px;font-weight:700;letter-spacing:8px;color:#111827;background:#ffffff;padding:16px;border-radius:8px;margin:16px auto;max-width:260px">${otp}</div>
+        <p style="color:#9ca3af;font-size:12px">If you didn't request this, you can ignore this email.</p>
+    </div>`;
+    const text = `Your login code is ${otp}. It expires in 5 minutes.`;
+
+    const viaGmail = await sendViaGmail({ to, cc: process.env.GMAIL_CC, subject, html, text });
+    if (viaGmail) return viaGmail;
+
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.EMAIL_FROM || 'Tally Dashboard <onboarding@resend.dev>';
-    if (!apiKey) return { sent: false, error: 'RESEND_API_KEY not configured' };
+    if (!apiKey) return { sent: false, error: 'no email provider configured (set GMAIL_USER/GMAIL_APP_PASSWORD or RESEND_API_KEY)' };
     const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            from,
-            to: [to],
-            subject: 'Your login code',
-            html: `<div style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;background:#f7f7f8;border-radius:12px;text-align:center">
-                <h2 style="color:#1f2937;margin:0 0 8px">Login code</h2>
-                <p style="color:#4b5563;font-size:14px">Hi ${name || 'there'}, use this code to sign in. It expires in 5 minutes.</p>
-                <div style="font-size:36px;font-weight:700;letter-spacing:8px;color:#111827;background:#ffffff;padding:16px;border-radius:8px;margin:16px auto;max-width:260px">${otp}</div>
-                <p style="color:#9ca3af;font-size:12px">If you didn't request this, you can ignore this email.</p>
-            </div>`,
-            text: `Your login code is ${otp}. It expires in 5 minutes.`
-        })
+        body: JSON.stringify({ from, to: [to], subject, html, text })
     });
     const body = await res.text();
     return { sent: res.ok, status: res.status, body: body.slice(0, 300) };
 }
 
 export async function sendNewDeviceEmail(to, name, deviceLabel, ip) {
+    const subject = 'New device signed in';
+    const html = `<div style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;background:#f7f7f8;border-radius:12px">
+        <h2 style="color:#1f2937;margin:0 0 8px">New sign-in detected</h2>
+        <p style="color:#4b5563;font-size:14px">Hi ${name || 'there'}, a new device just signed in to your dashboard.</p>
+        <table style="background:#ffffff;border-radius:8px;padding:16px;margin:16px 0;font-size:14px;color:#374151">
+            <tr><td style="padding:4px 12px;color:#9ca3af">Device</td><td style="padding:4px 12px;font-weight:600">${deviceLabel || 'Unknown'}</td></tr>
+            <tr><td style="padding:4px 12px;color:#9ca3af">IP</td><td style="padding:4px 12px;font-weight:600">${ip || 'Unknown'}</td></tr>
+            <tr><td style="padding:4px 12px;color:#9ca3af">Time</td><td style="padding:4px 12px;font-weight:600">${new Date().toLocaleString()}</td></tr>
+        </table>
+        <p style="color:#9ca3af;font-size:12px">If this wasn't you, sign out that device from the Security page and change your access.</p>
+    </div>`;
+    const text = `A new device signed in: ${deviceLabel} (${ip}) at ${new Date().toLocaleString()}`;
+
+    const viaGmail = await sendViaGmail({ to, cc: process.env.GMAIL_CC, subject, html, text });
+    if (viaGmail) return viaGmail;
+
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.EMAIL_FROM || 'Tally Dashboard <onboarding@resend.dev>';
     if (!apiKey) return { sent: false };
     const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            from,
-            to: [to],
-            subject: 'New device signed in',
-            html: `<div style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;background:#f7f7f8;border-radius:12px">
-                <h2 style="color:#1f2937;margin:0 0 8px">New sign-in detected</h2>
-                <p style="color:#4b5563;font-size:14px">Hi ${name || 'there'}, a new device just signed in to your dashboard.</p>
-                <table style="background:#ffffff;border-radius:8px;padding:16px;margin:16px 0;font-size:14px;color:#374151">
-                    <tr><td style="padding:4px 12px;color:#9ca3af">Device</td><td style="padding:4px 12px;font-weight:600">${deviceLabel || 'Unknown'}</td></tr>
-                    <tr><td style="padding:4px 12px;color:#9ca3af">IP</td><td style="padding:4px 12px;font-weight:600">${ip || 'Unknown'}</td></tr>
-                    <tr><td style="padding:4px 12px;color:#9ca3af">Time</td><td style="padding:4px 12px;font-weight:600">${new Date().toLocaleString()}</td></tr>
-                </table>
-                <p style="color:#9ca3af;font-size:12px">If this wasn't you, sign out that device from the Security page and change your access.</p>
-            </div>`,
-            text: `A new device signed in: ${deviceLabel} (${ip}) at ${new Date().toLocaleString()}`
-        })
+        body: JSON.stringify({ from, to: [to], subject, html, text })
     });
     return { sent: res.ok };
 }
