@@ -7,7 +7,7 @@ import { createRequire } from 'module';
 import mysql from 'mysql2/promise';
 import sharp from 'sharp';
 import createInsightsModule from './insights.mjs';
-import { hashSecret, verifySecret, sha256, newToken, generateOtp, isCloudMode, clientIp, parseDevice, deviceFingerprint, sendOtpEmail, sendNewDeviceEmail } from './auth.mjs';
+import { hashSecret, verifySecret, sha256, newToken, generateOtp, isCloudMode, clientIp, parseDevice, deviceFingerprint, sendOtpEmail, sendNewDeviceEmail, testGmailConnection } from './auth.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -4744,8 +4744,12 @@ process.on('unhandledRejection', (reason) => {
     console.error('Unhandled Rejection:', reason);
 });
 
-app.listen(process.env.PORT || 3001, () => {
+app.listen(process.env.PORT || 3001, async () => {
     console.log('Dashboard: http://localhost:' + (process.env.PORT || 3001));
+    if (isCloudMode()) {
+        const t = await testGmailConnection();
+        console.log('[Gmail] connection test → ' + (t.ok ? 'OK' : 'FAIL: ' + t.error));
+    }
     let url = 'http://localhost:' + (process.env.PORT || 3001);
     try {
         if (process.platform === 'win32') {

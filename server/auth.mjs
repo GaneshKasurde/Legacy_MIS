@@ -79,10 +79,26 @@ function gmailTransporter() {
             host: 'smtp.gmail.com',
             port: 465,
             secure: true,
-            auth: { user, pass }
+            auth: { user, pass },
+            connectionTimeout: 15000,
+            greetingTimeout: 15000,
+            socketTimeout: 30000
         });
     }
     return _gmailTransporter;
+}
+
+export async function testGmailConnection() {
+    const transporter = gmailTransporter();
+    if (!transporter) {
+        return { ok: false, error: 'not configured (GMAIL_USER=' + (process.env.GMAIL_USER ? 'set' : 'MISSING') + ', GMAIL_APP_PASSWORD=' + (process.env.GMAIL_APP_PASSWORD ? 'set' : 'MISSING') + ')' };
+    }
+    try {
+        await transporter.verify();
+        return { ok: true };
+    } catch (e) {
+        return { ok: false, error: e.message };
+    }
 }
 
 async function sendViaGmail({ to, cc, subject, html, text }) {
