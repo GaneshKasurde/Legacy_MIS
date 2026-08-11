@@ -70,10 +70,25 @@ export function deviceFingerprint(device) {
 }
 
 let _gmailTransporter = null;
-function gmailTransporter() {
+let _gmailTransporter587 = null;
+function gmailTransporter(port) {
     const user = process.env.GMAIL_USER;
     const pass = process.env.GMAIL_APP_PASSWORD;
     if (!user || !pass) return null;
+    if (port === 587) {
+        if (!_gmailTransporter587) {
+            _gmailTransporter587 = nodemailer.createTransport({
+                host: 'smtp.gmail.com',
+                port: 587,
+                secure: false,
+                auth: { user, pass },
+                connectionTimeout: 15000,
+                greetingTimeout: 15000,
+                socketTimeout: 30000
+            });
+        }
+        return _gmailTransporter587;
+    }
     if (!_gmailTransporter) {
         _gmailTransporter = nodemailer.createTransport({
             host: 'smtp.gmail.com',
@@ -89,33 +104,38 @@ function gmailTransporter() {
 }
 
 export async function testGmailConnection() {
-    const transporter = gmailTransporter();
-    if (!transporter) {
-        return { ok: false, error: 'not configured (GMAIL_USER=' + (process.env.GMAIL_USER ? 'set' : 'MISSING') + ', GMAIL_APP_PASSWORD=' + (process.env.GMAIL_APP_PASSWORD ? 'set' : 'MISSING') + ')' };
+    for (const port of [465, 587]) {
+        const transporter = gmailTransporter(port);
+        if (!transporter) {
+            return { ok: false, error: 'not configured (GMAIL_USER=' + (process.env.GMAIL_USER ? 'set' : 'MISSING') + ', GMAIL_APP_PASSWORD=' + (process.env.GMAIL_APP_PASSWORD ? 'set' : 'MISSING') + ')' };
+        }
+        try {
+            await transporter.verify();
+            return { ok: true, port };
+        } catch (e) {
+            console.log('[Gmail] port ' + port + ' verify failed: ' + e.message);
+        }
     }
-    try {
-        await transporter.verify();
-        return { ok: true };
-    } catch (e) {
-        return { ok: false, error: e.message };
-    }
+    return { ok: false, error: 'both smtp.gmail.com:465 and :587 unreachable' };
 }
 
 async function sendViaGmail({ to, cc, subject, html, text }) {
-    const transporter = gmailTransporter();
-    if (!transporter) {
-        console.log('[Gmail] not configured (GMAIL_USER=' + (process.env.GMAIL_USER ? 'set' : 'MISSING') + ', GMAIL_APP_PASSWORD=' + (process.env.GMAIL_APP_PASSWORD ? 'set' : 'MISSING') + ')');
-        return null;
+    for (const port of [465, 587]) {
+        const transporter = gmailTransporter(port);
+        if (!transporter) {
+            console.log('[Gmail] not configured (GMAIL_USER=' + (process.env.GMAIL_USER ? 'set' : 'MISSING') + ', GMAIL_APP_PASSWORD=' + (process.env.GMAIL_APP_PASSWORD ? 'set' : 'MISSING') + ')');
+            return null;
+        }
+        const from = `Tally Dashboard <${process.env.GMAIL_USER}>`;
+        try {
+            const info = await transporter.sendMail({ from, to, cc: cc || undefined, subject, html, text });
+            console.log('[Gmail] SENT via port ' + port + ' to=' + to + ' cc=' + (cc || 'none') + ' subject="' + subject + '" messageId=' + (info.messageId || '?'));
+            return { sent: true, port };
+        } catch (e) {
+            console.error('[Gmail] port ' + port + ' send failed: ' + e.message);
+        }
     }
-    const from = `Tally Dashboard <${process.env.GMAIL_USER}>`;
-    try {
-        const info = await transporter.sendMail({ from, to, cc: cc || undefined, subject, html, text });
-        console.log('[Gmail] SENT to=' + to + ' cc=' + (cc || 'none') + ' subject="' + subject + '" messageId=' + (info.messageId || '?'));
-        return { sent: true };
-    } catch (e) {
-        console.error('[Gmail] send failed:', e.message);
-        return { sent: false, error: e.message };
-    }
+    return { sent: false, error: 'smtp.gmail.com:465 and :587 both failed' };
 }
 
 export async function sendOtpEmail(to, name, otp) {
