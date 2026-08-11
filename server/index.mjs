@@ -196,6 +196,7 @@ app.post('/api/login/request', async (req, res) => {
             [user.id, hashSecret(otp)]);
 
         const sent = await sendOtpEmail(user.email, user.name, otp);
+        console.log('[OTP] ' + user.email + ' → send=' + (sent.sent ? 'OK' : ('FAIL ' + (sent.error || sent.status || '?'))));
         if (!sent.sent) {
             console.log('[OTP] ' + user.email + ' → ' + otp + ' (email not sent: ' + (sent.error || sent.status) + ')');
         }

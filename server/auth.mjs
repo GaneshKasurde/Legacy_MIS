@@ -87,10 +87,14 @@ function gmailTransporter() {
 
 async function sendViaGmail({ to, cc, subject, html, text }) {
     const transporter = gmailTransporter();
-    if (!transporter) return null;
+    if (!transporter) {
+        console.log('[Gmail] not configured (GMAIL_USER=' + (process.env.GMAIL_USER ? 'set' : 'MISSING') + ', GMAIL_APP_PASSWORD=' + (process.env.GMAIL_APP_PASSWORD ? 'set' : 'MISSING') + ')');
+        return null;
+    }
     const from = `Tally Dashboard <${process.env.GMAIL_USER}>`;
     try {
-        await transporter.sendMail({ from, to, cc: cc || undefined, subject, html, text });
+        const info = await transporter.sendMail({ from, to, cc: cc || undefined, subject, html, text });
+        console.log('[Gmail] SENT to=' + to + ' cc=' + (cc || 'none') + ' subject="' + subject + '" messageId=' + (info.messageId || '?'));
         return { sent: true };
     } catch (e) {
         console.error('[Gmail] send failed:', e.message);
