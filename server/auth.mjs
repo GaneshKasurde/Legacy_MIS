@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import net from 'net';
 import nodemailer from 'nodemailer';
 
 export function hashSecret(value) {
@@ -104,6 +105,19 @@ function gmailTransporter(port) {
 }
 
 export async function testGmailConnection() {
+    const probes = [];
+    const raw = (host, port) => new Promise((resolve) => {
+        const s = net.connect({ host, port });
+        const t = setTimeout(() => { s.destroy(); resolve({ host, port, ok: false, error: 'TCP timeout' }); }, 10000);
+        s.on('connect', () => { clearTimeout(t); s.destroy(); resolve({ host, port, ok: true }); });
+        s.on('error', (e) => { clearTimeout(t); resolve({ host, port, ok: false, error: e.code || e.message }); });
+    });
+    for (const [host, port] of [['smtp.gmail.com', 465], ['smtp.gmail.com', 587], ['smtp-relay.brevo.com', 587], ['smtp.office365.com', 587]]) {
+        const r = await raw(host, port);
+        probes.push(r);
+        console.log('[Gmail] TCP probe ' + host + ':' + port + ' → ' + (r.ok ? 'OPEN' : (r.error || 'closed')));
+    }
+    const viaNodemailer = [];
     for (const port of [465, 587]) {
         const transporter = gmailTransporter(port);
         if (!transporter) {
@@ -111,12 +125,13 @@ export async function testGmailConnection() {
         }
         try {
             await transporter.verify();
-            return { ok: true, port };
+            return { ok: true, port, probes };
         } catch (e) {
             console.log('[Gmail] port ' + port + ' verify failed: ' + e.message);
+            viaNodemailer.push({ port, ok: false, error: e.message });
         }
     }
-    return { ok: false, error: 'both smtp.gmail.com:465 and :587 unreachable' };
+    return { ok: false, error: 'both smtp.gmail.com:465 and :587 unreachable', probes, viaNodemailer };
 }
 
 async function sendViaGmail({ to, cc, subject, html, text }) {
