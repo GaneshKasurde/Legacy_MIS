@@ -71,6 +71,7 @@
     "js-yaml": "^4.1.0",
     "mysql2": "^3.15.3",
     "nodemailer": "^6.9.16",
+    "openid-client": "^6.8.4",
     "pg": "^8.16.0",
     "pg-copy-streams": "^7.0.0",
     "pngjs": "^7.0.0",

@@ -1029,17 +1029,10 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
   <div class="login-card">
     <div class="login-logo">td</div>
     <h1 id="loginTitle">Sign in</h1>
-    <p class="login-sub" id="loginSub">Enter your email to receive a one-time code.</p>
-    <div id="loginEmailStep">
-      <input class="login-field" id="loginEmail" type="email" placeholder="you@example.com" autocomplete="email" spellcheck="false">
-      <button class="login-btn" id="loginBtnSend" onclick="authSendCode()">Send code</button>
+    <p class="login-sub" id="loginSub">Sign in to access the dashboard.</p>
+    <div id="loginKindeStep">
+      <button class="login-btn" id="loginBtnKinde" onclick="authKindeLogin()">Continue with Kinde</button>
       <div class="login-msg" id="loginMsg"></div>
-    </div>
-    <div id="loginOtpStep" style="display:none">
-      <input class="login-field" id="loginOtp" type="text" inputmode="numeric" placeholder="6-digit code" maxlength="6" autocomplete="one-time-code">
-      <button class="login-btn" id="loginBtnVerify" onclick="authVerifyCode()">Verify &amp; sign in</button>
-      <div class="login-msg" id="loginOtpMsg"></div>
-      <button class="login-back" id="loginBackBtn" onclick="authBackToEmail()">&larr; Change email</button>
     </div>
     <p class="login-hint">Only allowlisted emails can sign in.</p>
   </div>
@@ -6986,100 +6979,47 @@ function initDeployMode() {
             AUTH.authenticated = !!st.authenticated;
             AUTH.user = st.user || null;
             if (st.authenticated) showApp();
-            else showLogin();
+            else {
+                showLogin();
+                let p = new URLSearchParams(window.location.search);
+                let e = p.get('error');
+                if (e) {
+                    let m = { kinde_not_configured: 'Sign-in is not configured yet.', not_allowlisted: 'This email is not allowlisted.', signin_failed: 'Sign-in failed. Please try again.', kinde_login_failed: 'Could not start sign-in. Try again.' };
+                    let msg = document.getElementById('loginMsg');
+                    msg.className = 'login-msg err';
+                    msg.textContent = m[e] || 'Something went wrong. Please try again.';
+                }
+            }
         });
     }).catch(() => {});
 }
 window.addEventListener('DOMContentLoaded', initDeployMode);
 
-/* ── Login flow ── */
+/* ── Login flow (Kinde) ── */
 function authResetToEmail() {
-    document.getElementById('loginEmailStep').style.display = 'block';
-    document.getElementById('loginOtpStep').style.display = 'none';
-    document.getElementById('loginBackBtn').style.display = 'none';
+    document.getElementById('loginKindeStep').style.display = 'block';
     document.getElementById('loginMsg').textContent = '';
-    document.getElementById('loginOtpMsg').textContent = '';
     document.getElementById('loginTitle').textContent = 'Sign in';
-    document.getElementById('loginSub').textContent = 'Enter your email to receive a one-time code.';
-    document.getElementById('loginBtnSend').disabled = false;
-    document.getElementById('loginBtnVerify').disabled = false;
+    document.getElementById('loginSub').textContent = 'Sign in to access the dashboard.';
+    let btn = document.getElementById('loginBtnKinde');
+    if (btn) btn.disabled = false;
 }
 
-async function authSendCode() {
-    let email = document.getElementById('loginEmail').value.trim();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-        document.getElementById('loginMsg').className = 'login-msg err';
-        document.getElementById('loginMsg').textContent = 'Enter a valid email address.';
-        return;
-    }
-    let btn = document.getElementById('loginBtnSend');
+async function authKindeLogin() {
+    let btn = document.getElementById('loginBtnKinde');
     let msg = document.getElementById('loginMsg');
     btn.disabled = true;
     msg.className = 'login-msg';
-    msg.textContent = 'Sending code…';
-    try {
-        let r = await fetch('/api/login/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
-        let d = await r.json();
-        if (r.ok) {
-            msg.className = 'login-msg ok';
-            msg.textContent = d.message || 'Code sent.';
-            document.getElementById('loginEmailStep').style.display = 'none';
-            document.getElementById('loginOtpStep').style.display = 'block';
-            document.getElementById('loginBackBtn').style.display = 'inline-block';
-            document.getElementById('loginTitle').textContent = 'Enter the code';
-            document.getElementById('loginSub').textContent = 'We emailed a 6-digit code to ' + email + '.';
-            document.getElementById('loginOtp').focus();
-        } else {
-            msg.className = 'login-msg err';
-            msg.textContent = d.error || 'Failed to send code.';
-        }
-    } catch (e) {
-        msg.className = 'login-msg err';
-        msg.textContent = 'Network error. Try again.';
-    }
-    btn.disabled = false;
-}
-
-async function authVerifyCode() {
-    let email = document.getElementById('loginEmail').value.trim();
-    let otp = document.getElementById('loginOtp').value.trim();
-    let btn = document.getElementById('loginBtnVerify');
-    let msg = document.getElementById('loginOtpMsg');
-    if (!otp || otp.length !== 6) {
-        msg.className = 'login-msg err';
-        msg.textContent = 'Enter the 6-digit code.';
-        return;
-    }
-    btn.disabled = true;
-    msg.className = 'login-msg';
-    msg.textContent = 'Verifying…';
+    msg.textContent = 'Redirecting to Kinde…';
     try {
         let fp = await computeFingerprint();
-        let r = await fetch('/api/login/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, otp, device: fp }) });
-        let d = await r.json();
-        if (r.ok) {
-            msg.className = 'login-msg ok';
-            msg.textContent = 'Signed in.';
-            AUTH.authenticated = true;
-            AUTH.user = d.user || null;
-            showApp();
-        } else {
-            msg.className = 'login-msg err';
-            msg.textContent = d.error || 'Wrong code.';
-        }
+        let b64 = btoa(unescape(encodeURIComponent(JSON.stringify(fp)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        window.location.href = '/auth/kinde/login?dev=' + encodeURIComponent(b64);
     } catch (e) {
         msg.className = 'login-msg err';
-        msg.textContent = 'Network error. Try again.';
+        msg.textContent = 'Could not reach sign-in. Try again.';
+        btn.disabled = false;
     }
-    btn.disabled = false;
-}
-
-function authBackToEmail() {
-    document.getElementById('loginOtpStep').style.display = 'none';
-    document.getElementById('loginEmailStep').style.display = 'block';
-    document.getElementById('loginBackBtn').style.display = 'none';
-    document.getElementById('loginMsg').textContent = '';
-    document.getElementById('loginOtpMsg').textContent = '';
 }
 
 async function authLogout() {
@@ -7090,6 +7030,10 @@ async function authLogout() {
     if (lb) lb.style.display = 'none';
     stopDeterrents();
     guardAttempts = 0;
+    if (AUTH.cloud) {
+        window.location.href = '/auth/kinde/logout';
+        return;
+    }
     showLogin();
 }
 

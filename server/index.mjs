@@ -8,6 +8,7 @@ import mysql from 'mysql2/promise';
 import sharp from 'sharp';
 import createInsightsModule from './insights.mjs';
 import { hashSecret, verifySecret, sha256, newToken, generateOtp, isCloudMode, clientIp, parseDevice, deviceFingerprint, sendOtpEmail, sendNewDeviceEmail, testGmailConnection } from './auth.mjs';
+import { kindeConfigured, startKindeFlow, completeKindeFlow, kindeLogoutUrl, publicSiteUrl } from './kinde.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -282,6 +283,92 @@ app.get('/api/auth/status', async (req, res) => {
     const token = (req.cookies && req.cookies.auth) || '';
     const sess = await findSession(token);
     res.json({ cloud: true, authenticated: !!sess, user: sess ? { email: sess.email, name: sess.name, role: sess.role || 'client' } : null });
+});
+
+// ── Kinde sign-in (cloud mode) ─────────────────────────────────
+function decodeDeviceParam(raw) {
+    if (!raw) return null;
+    try {
+        let b64 = String(raw).replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        return JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+    } catch { return null; }
+}
+
+app.get('/auth/kinde/login', async (req, res) => {
+    if (!isCloudMode()) return res.redirect('/');
+    if (!kindeConfigured()) {
+        console.error('[Kinde] not configured (KINDE_DOMAIN=' + (process.env.KINDE_DOMAIN ? 'set' : 'MISSING') + ', KINDE_CLIENT_ID=' + (process.env.KINDE_CLIENT_ID ? 'set' : 'MISSING') + ', KINDE_CLIENT_SECRET=' + (process.env.KINDE_CLIENT_SECRET ? 'set' : 'MISSING') + ')');
+        return res.redirect('/?error=kinde_not_configured');
+    }
+    try {
+        const flow = startKindeFlow(decodeDeviceParam(req.query.dev));
+        const url = await flow.buildUrl();
+        res.redirect(url);
+    } catch (e) {
+        console.error('Kinde login error:', e.message);
+        res.redirect('/?error=kinde_login_failed');
+    }
+});
+
+app.get('/auth/kinde/callback', async (req, res) => {
+    if (!isCloudMode()) return res.redirect('/');
+    try {
+        const { email, name, device } = await completeKindeFlow(req);
+        const user = await findUserByEmail(email);
+        if (!user || !user.is_active) {
+            try { let p = await getPool(); if (p) await p.query('INSERT INTO app_login_log (user_id, device_label, ip, success) VALUES (?, ?, ?, 0)', [0, 'kinde-not-allowlisted', clientIp(req)]); } catch {}
+            console.log('[Kinde] blocked sign-in for unregistered email: ' + email);
+            return res.redirect('/?error=not_allowlisted');
+        }
+
+        const ip = clientIp(req);
+        const { label } = parseDevice(req, device || {});
+        const fp = deviceFingerprint(device || {});
+
+        let p = await getPool();
+        if (!p) return res.redirect('/?error=signin_failed');
+        const [prior] = await p.query('SELECT COUNT(*) c FROM app_sessions WHERE user_id = ?', [user.id]);
+        const [sameDevice] = await p.query('SELECT COUNT(*) c FROM app_sessions WHERE user_id = ? AND device_fp = ?', [user.id, fp]);
+        const isNewDevice = prior[0].c > 0 && sameDevice[0].c === 0;
+
+        const token = newToken();
+        await p.query(
+            'INSERT INTO app_sessions (token_hash, user_id, device_label, device_fp, ip, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ' + SESSION_DAYS + ' DAY), NOW())',
+            [sha256(token), user.id, label, fp, ip]);
+        await p.query('INSERT INTO app_login_log (user_id, device_label, ip, success) VALUES (?, ?, ?, 1)', [user.id, label, ip]);
+
+        if (isNewDevice) {
+            sendNewDeviceEmail(user.email, user.name, label, ip).catch(() => {});
+        }
+
+        res.cookie('auth', token, authCookieOptions());
+        console.log('[Kinde] sign-in OK: ' + user.email + ' (role=' + (user.role || 'client') + ')');
+        res.redirect('/');
+    } catch (e) {
+        console.error('Kinde callback error:', e.message);
+        res.redirect('/?error=signin_failed');
+    }
+});
+
+app.get('/auth/kinde/logout', async (req, res) => {
+    if (!isCloudMode()) return res.redirect('/');
+    try {
+        const token = (req.cookies && req.cookies.auth) || '';
+        if (token) {
+            let p = await getPool();
+            if (p) await p.query('DELETE FROM app_sessions WHERE token_hash = ?', [sha256(token)]);
+        }
+        res.clearCookie('auth', { path: '/' });
+        const host = req.get('host');
+        const postLogout = publicSiteUrl() || (host ? 'https://' + host : 'https://localhost');
+        const url = await kindeLogoutUrl(postLogout);
+        res.redirect(url);
+    } catch (e) {
+        console.error('Kinde logout error:', e.message);
+        res.clearCookie('auth', { path: '/' });
+        res.redirect('/');
+    }
 });
 
 app.use('/api', requireAuth);
