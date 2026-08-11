@@ -134,6 +134,40 @@ export async function testGmailConnection() {
     return { ok: false, error: 'both smtp.gmail.com:465 and :587 unreachable', probes, viaNodemailer };
 }
 
+async function sendViaBrevo({ to, cc, name, subject, html, text }) {
+    const apiKey = process.env.BREVO_API_KEY;
+    if (!apiKey) {
+        console.log('[Brevo] not configured (BREVO_API_KEY=MISSING)');
+        return null;
+    }
+    const sender = process.env.BREVO_SENDER_EMAIL || process.env.GMAIL_USER;
+    const payload = {
+        sender: { name: process.env.BREVO_SENDER_NAME || 'Tally Dashboard', email: sender },
+        to: [{ email: to, name: name || '' }],
+        subject,
+        htmlContent: html,
+        textContent: text
+    };
+    if (cc) payload.cc = [{ email: cc }];
+    try {
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: { 'api-key': apiKey, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const body = await res.text();
+        if (res.ok) {
+            console.log('[Brevo] SENT to=' + to + ' cc=' + (cc || 'none') + ' subject="' + subject + '" (HTTP ' + res.status + ')');
+            return { sent: true };
+        }
+        console.error('[Brevo] send failed (HTTP ' + res.status + '): ' + body.slice(0, 300));
+        return { sent: false, status: res.status, error: body.slice(0, 300) };
+    } catch (e) {
+        console.error('[Brevo] send failed:', e.message);
+        return { sent: false, error: e.message };
+    }
+}
+
 async function sendViaGmail({ to, cc, subject, html, text }) {
     for (const port of [465, 587]) {
         const transporter = gmailTransporter(port);
@@ -163,12 +197,15 @@ export async function sendOtpEmail(to, name, otp) {
     </div>`;
     const text = `Your login code is ${otp}. It expires in 5 minutes.`;
 
+    const viaBrevo = await sendViaBrevo({ to, cc: process.env.GMAIL_CC, name, subject, html, text });
+    if (viaBrevo) return viaBrevo;
+
     const viaGmail = await sendViaGmail({ to, cc: process.env.GMAIL_CC, subject, html, text });
     if (viaGmail) return viaGmail;
 
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.EMAIL_FROM || 'Tally Dashboard <onboarding@resend.dev>';
-    if (!apiKey) return { sent: false, error: 'no email provider configured (set GMAIL_USER/GMAIL_APP_PASSWORD or RESEND_API_KEY)' };
+    if (!apiKey) return { sent: false, error: 'no email provider configured (set BREVO_API_KEY, GMAIL_USER/GMAIL_APP_PASSWORD or RESEND_API_KEY)' };
     const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
@@ -191,6 +228,9 @@ export async function sendNewDeviceEmail(to, name, deviceLabel, ip) {
         <p style="color:#9ca3af;font-size:12px">If this wasn't you, sign out that device from the Security page and change your access.</p>
     </div>`;
     const text = `A new device signed in: ${deviceLabel} (${ip}) at ${new Date().toLocaleString()}`;
+
+    const viaBrevo = await sendViaBrevo({ to, cc: process.env.GMAIL_CC, name, subject, html, text });
+    if (viaBrevo) return viaBrevo;
 
     const viaGmail = await sendViaGmail({ to, cc: process.env.GMAIL_CC, subject, html, text });
     if (viaGmail) return viaGmail;
