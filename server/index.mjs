@@ -1261,37 +1261,40 @@ app.get('/api/dashboard', async (req, res) => {
         if (group === 'Vehicles') grpClause = " AND (sg.parent = 'Vehicles' OR sg.name = 'Vehicles')";
         else if (group === 'Accessories') grpClause = " AND (sg.parent = 'Accessories' OR sg.name = 'Accessories')";
         let baseQ = "SELECT ROUND(COALESCE(-SUM(COALESCE(i.opening_value,0)), 0), 2) opening_stock FROM mst_stock_item i LEFT JOIN mst_stock_group sg ON i.parent = sg.name WHERE (sg.parent IN ('Accessories','Vehicles') OR sg.name IN ('Accessories','Vehicles') OR COALESCE(i.parent,'') = '')" + grpClause;
-        let r = await query(baseQ);
-        let baseOpening = +(r.data[0]?.opening_stock || 0);
-        let cfgFrom = await query("SELECT value FROM config WHERE name = 'Period From'");
-        let periodFrom = cfgFrom.data[0]?.value || '2025-04-01';
-        let sales = 0, purchases = 0, opening_stock = baseOpening, closing_stock = baseOpening;
         let dateClause = '';
         if (from && to) {
             dateClause = " AND v.date >= " + quote(from) + " AND v.date <= " + quote(to);
         }
-        // Always compute sales and purchases (no date filter = all data)
-        let s = await query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent IN ('Sales Accounts','Spares Sales')" + dateClause);
-        sales = +(s.data[0]?.val || 0);
-        let p = await query("SELECT ROUND(-SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE l.parent = 'Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'" + dateClause);
-        purchases = +(p.data[0]?.val || 0);
-        let di = await query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent = 'Direct Incomes'" + dateClause);
-        let directIncome = +(di.data[0]?.val || 0);
+        // Cheap queries first: base opening + config (needed by the W-A closures)
+        let [r, cfgFrom] = await Promise.all([
+            query(baseQ),
+            query("SELECT value FROM config WHERE name = 'Period From'")
+        ]);
+        let baseOpening = +(r.data[0]?.opening_stock || 0);
+        let periodFrom = cfgFrom.data[0]?.value || '2025-04-01';
+        let opening_stock = baseOpening, closing_stock = baseOpening;
+        let sales = 0, purchases = 0, directIncome = 0, indirectIncome = 0;
+        // Everything else is independent: run in parallel (stock W-A uses the pool directly)
+        let jobs = [];
         if (from && to) {
-            if (from !== periodFrom) {
-                let osVal = await computeStockWA(periodFrom, from, 'os', group);
-                opening_stock = baseOpening + osVal.total;
-            }
-            let csVal = await computeStockWA(periodFrom, to, 'cs', group);
-            closing_stock = baseOpening + csVal.total;
+            if (from !== periodFrom) jobs.push(computeStockWA(periodFrom, from, 'os', group).then(v => { opening_stock = baseOpening + v.total; }));
+            jobs.push(computeStockWA(periodFrom, to, 'cs', group).then(v => { closing_stock = baseOpening + v.total; }));
         }
+        jobs.push(
+            query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent IN ('Sales Accounts','Spares Sales')" + dateClause).then(x => { sales = +(x.data[0]?.val || 0); }),
+            query("SELECT ROUND(-SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE l.parent = 'Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'" + dateClause).then(x => { purchases = +(x.data[0]?.val || 0); }),
+            query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent = 'Direct Incomes'" + dateClause).then(x => { directIncome = +(x.data[0]?.val || 0); }),
+            query("SELECT ROUND(SUM(a.amount), 3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent = 'Indirect Incomes'" + dateClause).then(x => { indirectIncome = +(x.data[0]?.val || 0); })
+        );
         // Check uploaded stock data
         let uploadedOpen = null, uploadedClose = null;
         if (from) {
             let monthStart = from.slice(0, 7) + '-01';
-            let upRes = await query("SELECT opening_value, closing_value FROM uploaded_stock WHERE month_date = " + quote(monthStart));
-            if (upRes.data && upRes.data[0]) { uploadedOpen = +upRes.data[0].opening_value; uploadedClose = +upRes.data[0].closing_value; }
+            jobs.push(query("SELECT opening_value, closing_value FROM uploaded_stock WHERE month_date = " + quote(monthStart)).then(upRes => {
+                if (upRes.data && upRes.data[0]) { uploadedOpen = +upRes.data[0].opening_value; uploadedClose = +upRes.data[0].closing_value; }
+            }));
         }
+        await Promise.all(jobs);
         if (uploadedOpen !== null) { opening_stock = uploadedOpen; closing_stock = uploadedClose; }
         // For "All Period", use first-up loaded opening and last-up loaded closing if available
         if (!from && !to) {
@@ -1312,13 +1315,6 @@ app.get('/api/dashboard', async (req, res) => {
             }
         }
         let grossProfit = Math.round((sales + directIncome + closing_stock - opening_stock - purchases) * 100) / 100;
-        let indirectIncome = 0;
-        try {
-            let plFrom = from || periodFrom;
-            let plTo = to || new Date().toISOString().slice(0, 10);
-            let plRes = await computePL(plFrom, plTo, periodFrom, baseOpening);
-            indirectIncome = plRes ? plRes.indirect_income : 0;
-        } catch (e) { /* silent */ }
         res.json({ opening_stock, sales, purchases, closing_stock, direct_income: directIncome, gross_profit: grossProfit, indirect_income: indirectIncome, uploaded_opening: uploadedOpen, uploaded_closing: uploadedClose });
     } catch (e) { res.json({ error: e.message }); }
 });
@@ -2467,7 +2463,7 @@ app.get('/api/items/detail', async (req, res) => {
 app.get('/api/items/summary', async (req, res) => {
     try {
         let { search, group, main, page = 1, limit = 100 } = req.query;
-        let pf = req.query.periodFrom || '2025-07-01';
+        let pf = req.query.from || req.query.periodFrom || '2025-07-01';
         let to = req.query.to || new Date().toISOString().slice(0, 10);
         let conditions, salesTypes = "'Sales','Sales Gear'";
         if (main === 'Spares Sales') {
@@ -2707,6 +2703,28 @@ app.get('/api/items/party-detail', async (req, res) => {
                 "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                 "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
                 "  WHERE l.name='Welcome Kit Sales' AND v.voucher_type IN ('Sales Gear','Sales','Credit Note') AND v.date>=? AND v.date<=?" +
+                "  GROUP BY v.guid" +
+                "), voucher_inv_acc AS (" +
+                "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
+                "  FROM trn_voucher v JOIN voucher_acc va ON va.guid=v.guid JOIN trn_inventory i ON i.guid=v.guid" +
+                "  WHERE v.date>=? AND v.date<=?" +
+                "  GROUP BY v.guid" +
+                ") SELECT v.date, v.voucher_type, v.voucher_number, v.party_name," +
+                " ABS(i.quantity) AS qty," +
+                " CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount)" +
+                " ELSE ABS(i.amount)*COALESCE(va.acc_amt,0)/NULLIF(vi.acc_inv,0) END AS amount" +
+                " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
+                " LEFT JOIN voucher_acc va ON va.guid=v.guid" +
+                " LEFT JOIN voucher_inv_acc vi ON vi.guid=v.guid" +
+                " WHERE i.item=? AND v.voucher_type IN ('Purchase','Sales Gear','Sales','Credit Note')" +
+                " AND v.date>=? AND v.date<=? ORDER BY v.date, v.guid";
+        } else if (main === 'Accessories & Welcome Kit') {
+            accLedger = 'Accessories Sales,Welcome Kit Sales';
+            cte =
+                "WITH voucher_acc AS (" +
+                "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
+                "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
+                "  WHERE l.name IN ('Accessories Sales','Welcome Kit Sales') AND v.voucher_type IN ('Sales Gear','Sales','Credit Note') AND v.date>=? AND v.date<=?" +
                 "  GROUP BY v.guid" +
                 "), voucher_inv_acc AS (" +
                 "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +

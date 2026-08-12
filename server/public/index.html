@@ -1315,8 +1315,7 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       <p class="page-subtitle">Item-wise stock valuation and transaction details</p>
       <div style="display:flex;gap:4px;margin-bottom:12px;border-bottom:2px solid var(--border)">
         <button class="tab-btn active" data-main="Vehicles" onclick="switchItemMain('Vehicles')">Items</button>
-        <button class="tab-btn" data-main="Accessories" onclick="switchItemMain('Accessories')">Accessories</button>
-        <button class="tab-btn" data-main="Welcome Kit Sales" onclick="switchItemMain('Welcome Kit Sales')">Welcome Kit Sales</button>
+        <button class="tab-btn" data-main="Accessories &amp; Welcome Kit" onclick="switchItemMain('Accessories & Welcome Kit')">Accessories &amp; Welcome Kit</button>
       </div>
       <div class="report-stats" id="itemStats"></div>
       <div class="report-filters" id="itemFilters">
@@ -1477,7 +1476,7 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
                   <div class="sd-hero-stats">
                     <div class="sd-hero-stat-row">
                       <div class="sd-hero-stat-card"><div class="sd-hero-stat-icon">₹</div><div class="sd-hero-stat-label">Price</div><div class="sd-hero-stat-value" id="sdHeroPrice">—</div></div>
-                      <div class="sd-hero-stat-card"><div class="sd-hero-stat-icon">📦</div><div class="sd-hero-stat-label">Stock</div><div class="sd-hero-stat-value" id="sdHeroStock">—</div></div>
+                      <div class="sd-hero-stat-card"><div class="sd-hero-stat-icon">📦</div><div class="sd-hero-stat-label">Sold</div><div class="sd-hero-stat-value" id="sdHeroStock">—</div></div>
                       <div class="sd-hero-stat-card"><div class="sd-hero-stat-icon">📈</div><div class="sd-hero-stat-label">Gross Margin</div><div class="sd-hero-stat-value" id="sdHeroMargin">—</div></div>
                       <div class="sd-hero-stat-card"><div class="sd-hero-stat-icon">💰</div><div class="sd-hero-stat-label">Profit</div><div class="sd-hero-stat-value" id="sdHeroProfit">—</div></div>
                     </div>
@@ -1492,33 +1491,10 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
           </div>
         </div>
 
-        <!-- ═══ 5. Sales Trend Section ═══ -->
-        <div class="sd-card" style="margin-bottom:var(--spacing-md)">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--spacing-md)">
-            <div>
-              <span style="font-weight:700;font-size:16px">Sales Trend</span>
-              <div style="font-size:12px;color:var(--text2);margin-top:2px">Track your revenue and profitability over time</div>
-            </div>
-            <div class="sd-chart-toggle" id="sdTrendToggles">
-              <button class="active" data-sd-period="monthly">Monthly</button>
-              <button data-sd-period="weekly">Weekly</button>
-              <button data-sd-period="daily">Daily</button>
-              <button data-sd-period="quarterly">Quarterly</button>
-              <button data-sd-period="yearly">Yearly</button>
-            </div>
-            <div style="display:flex;gap:12px;align-items:center">
-              <label style="font-size:12px;color:var(--text2);display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" checked onchange="sdToggleTrendLine('revenue')" style="accent-color:#F59E0B;width:14px;height:14px"> Revenue</label>
-              <label style="font-size:12px;color:var(--text2);display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" onchange="sdToggleTrendLine('units')" style="accent-color:#F59E0B;width:14px;height:14px"> Units</label>
-            </div>
-          </div>
-          <div style="height:350px"><canvas id="sdTrendChart" height="350"></canvas></div>
-        </div>
-
         <!-- Unmatched (hidden utility) -->
         <div id="unmatchedBanner" class="hidden" style="display:none!important"></div>
         <div id="unmatchedList" class="hidden" style="display:none!important"></div>
         <div id="salesImagePanel" class="hidden" style="display:none!important"></div>
-        <div id="salesTrendWrap" class="hidden" style="display:none!important"></div>
       </div>
 
       <!-- Overall tab -->
@@ -2597,7 +2573,7 @@ function getSalesPeriod() {
     let ly = last.split('-')[0], lm = last.split('-')[1];
     return { from: fy + '-' + fm + '-01', to: ly + '-' + lm + '-' + String(new Date(+ly, +lm, 0).getDate()).padStart(2,'0') };
 }
-let _sdTrendChart = null, _sdHeroChart = null, _sdHeroIndex = 0, _sdVehicles = [], _sdGpMap = {}, _sdHeroGen = 0;
+let _sdHeroChart = null, _sdHeroIndex = 0, _sdVehicles = [], _sdGpMap = {}, _sdHeroGen = 0;
 function loadSalesTop() {
     document.getElementById('salesSubtitle').textContent = 'Sales Dashboard';
     sdLoadDashboard();
@@ -2615,14 +2591,26 @@ function sdLoadDashboard() {
         fetch('/api/sales/vehicles' + qs).then(r => r.json()).catch(() => ({ vehicles: [], totals: null })),
         fetch('/api/sales/vehicle-mappings').then(r => r.json()).catch(() => ({ mappings: {}, unmatched: [] })),
         fetch('/api/bike-catalogue').then(r => r.json()).catch(() => ({ models: [] })),
-        fetch('/api/sales/overall-trend' + qs).then(r => r.json()).catch(() => ({ labels: [], vehicles: [], accessories: [], spares: [], profit: [] })),
-        fetch('/api/sales/overall' + qs).then(r => r.json()).catch(() => ({ vehicles_total: 0, accessories_total: 0, spares_total: 0 }))
-    ]).then(([vData, mapData, catData, trendData, overallData]) => {
+        fetch('/api/sales/overall' + qs).then(r => r.json()).catch(() => ({ vehicles_total: 0, accessories_total: 0, spares_total: 0 })),
+        fetch('/api/items/summary?main=Vehicles&limit=10000' + qs).then(r => r.json()).catch(() => ({ data: [] }))
+    ]).then(([vData, mapData, catData, overallData, gpData]) => {
         _salesVehiclesData = vData.vehicles || [];
         _salesMappings = mapData.mappings || {};
         _salesUnmatched = mapData.unmatched || [];
         _salesCatalogue = catData.models || [];
         _sdVehicles = _salesVehiclesData;
+
+        // GP from profitability tables (same +710/unit adjustment as the table)
+        _sdGpMap = {};
+        (gpData.data || []).forEach(item => {
+            let adjPV = item.purch_val + item.purch_qty * 710;
+            let adjAvgRate = item.purch_qty > 0 ? adjPV / item.purch_qty : 0;
+            let adjBalVal = item.balance_qty > 0 ? Math.round(adjAvgRate * item.balance_qty * 100) / 100 : 0;
+            let adjCogs = adjPV + item.cn_val - adjBalVal;
+            let adjGp = item.from_opening ? 0 : (item.sales_val - adjCogs);
+            let adjGpPct = (item.sales_val > 0 && !item.from_opening) ? (adjGp / item.sales_val * 100) : 0;
+            _sdGpMap[item.name] = { gp: adjGp, gp_pct: adjGpPct };
+        });
 
         let totalQty = _salesVehiclesData.reduce((s, v) => s + v.sales_qty, 0);
         let totalVal = _salesVehiclesData.reduce((s, v) => s + v.sales_val, 0);
@@ -2653,9 +2641,6 @@ function sdLoadDashboard() {
 
         // Render rankings
         sdRenderRankings(_salesVehiclesData);
-
-        // Render trend chart
-        sdRenderTrendChart(trendData);
 
         // Hero - first vehicle
         if (_salesVehiclesData.length) {
@@ -2857,7 +2842,7 @@ function sdExpandHero() {
     let modalGp = (_sdGpMap || {})[v.name] || { gp: 0, gp_pct: 0 };
     let stats = [
         { label:'Selling Price', value:'\u20B9' + Math.round(v.sales_val / Math.max(v.sales_qty, 1)).toLocaleString('en-IN') },
-        { label:'Stock', value:Math.round(v.sales_qty) + ' units' },
+        { label:'Sold', value:Math.round(v.sales_qty) + ' units' },
         { label:'Gross Margin', value:modalGp.gp_pct.toFixed(1) + '%' },
         { label:'Profit', value:'\u20B9' + Math.round(modalGp.gp).toLocaleString('en-IN') }
     ];
@@ -3020,44 +3005,6 @@ function sdModalNext() {
     _sdHeroIndex = _sdHeroIndex < _sdVehicles.length - 1 ? _sdHeroIndex + 1 : 0;
     sdExpandHero();
 }
-function sdRenderTrendChart(trendData) {
-    if (_sdTrendChart) { _sdTrendChart.destroy(); _sdTrendChart = null; }
-    let canvas = document.getElementById('sdTrendChart');
-    if (!canvas || !trendData || !trendData.labels || !trendData.labels.length) return;
-    let ctx = canvas.getContext('2d');
-    let gradient = ctx.createLinearGradient(0, 0, 0, 350);
-    gradient.addColorStop(0, 'rgba(245,158,11,0.9)');
-    gradient.addColorStop(1, 'rgba(180,83,9,0.6)');
-    _sdTrendChart = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: trendData.labels,
-            datasets: [
-                { label: 'Total Sales (\u20B9)', data: trendData.vehicles.map((v, i) => v + (trendData.accessories?.[i] || 0) + (trendData.spares?.[i] || 0)), backgroundColor: gradient, borderColor: '#F59E0B', borderWidth: 1, borderRadius: 4, yAxisID: 'y', order: 1 },
-                { label: 'Profit Ratio %', data: trendData.profit, type: 'line', borderColor: '#22C55E', backgroundColor: 'rgba(34,197,94,0.12)', fill: true, tension: .4, pointRadius: 5, pointBackgroundColor: '#22C55E', pointBorderColor: '#22C55E', borderWidth: 2, yAxisID: 'y1', order: 0 }
-            ]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: { legend: { position: 'top', labels: { boxWidth: 14, padding: 16, font: { size: 12 }, usePointStyle: false } }, tooltip: { callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + (ctx.dataset.yAxisID === 'y1' ? ctx.parsed.y.toFixed(1) + '%' : '\u20B9' + Math.round(ctx.parsed.y).toLocaleString('en-IN')); } } } },
-            scales: {
-                x: { grid: { display: false }, ticks: { font: { size: 10 } } },
-                y: { beginAtZero: true, position: 'left', grid: { color: 'rgba(0,0,0,.06)' }, ticks: { font: { size: 10 }, callback: function(v) { if (v >= 100000) return '\u20B9' + (v / 100000).toFixed(0) + 'L'; if (v >= 1000) return '\u20B9' + (v / 1000).toFixed(0) + 'K'; return '\u20B9' + v; } } },
-                y1: { beginAtZero: true, position: 'right', grid: { display: false }, ticks: { font: { size: 10 }, callback: function(v) { return v.toFixed(0) + '%'; } } }
-            }
-        }
-    });
-    // Set up period toggles
-    document.querySelectorAll('#sdTrendToggles button').forEach(b => b.onclick = function() {
-        document.querySelectorAll('#sdTrendToggles button').forEach(x => x.classList.remove('active'));
-        this.classList.add('active');
-        let p = getSalesPeriod();
-        let qs = p.from ? '?from=' + p.from + '&to=' + p.to : '';
-        fetch('/api/sales/overall-trend' + qs).then(r => r.json()).then(d => sdRenderTrendChart(d)).catch(() => {});
-    });
-}
-function sdToggleTrendLine(type) { /* no-op, re-render not needed with current data */ }
 function sdResetFilters() {
     let el;
     el = document.getElementById('sdFilterBranch'); if (el) el.value = '';
@@ -3798,6 +3745,7 @@ function populateItemMonths() {
 
 let _itemMain = 'Vehicles';
 let _gpExpanded = {};
+let _gpSrcMap = {};
 
 function debounceItems() { clearTimeout(window._id); window._id = setTimeout(() => { _itemState.page = 1; loadGpItems(); }, 300); }
 
@@ -3805,16 +3753,10 @@ function switchItemMain(main) {
     _itemMain = main;
     let tabs = document.querySelectorAll('.tab-btn');
     tabs.forEach(t => t.classList.toggle('active', t.dataset.main === main));
-    document.querySelectorAll('.gp-col').forEach(el => el.style.display = (main === 'Vehicles' || main === 'Accessories' || main === 'Welcome Kit Sales') ? '' : 'none');
+    document.querySelectorAll('.gp-col').forEach(el => el.style.display = (main === 'Vehicles' || main === 'Accessories' || main === 'Welcome Kit Sales' || main === 'Accessories & Welcome Kit') ? '' : 'none');
     let thead = document.querySelector('#gpTableWrap thead tr');
     if (thead) {
-        if (main === 'Accessories') {
-            thead.children[2].textContent = 'Name';
-            thead.children[4].textContent = 'Purchase Amount';
-            thead.children[6].textContent = 'Sale Amount';
-            thead.children[9].textContent = 'Balance QTY';
-            thead.children[10].textContent = 'Balance Amount';
-        } else if (main === 'Welcome Kit Sales') {
+        if (main === 'Accessories' || main === 'Welcome Kit Sales' || main === 'Accessories & Welcome Kit') {
             thead.children[2].textContent = 'Name';
             thead.children[4].textContent = 'Purchase Amount';
             thead.children[6].textContent = 'Sale Amount';
@@ -3836,21 +3778,66 @@ async function loadGpItems() {
     _itemState.search = document.getElementById('itemSearch').value;
     _itemState.group = document.getElementById('itemGroupFilter').value;
     let vals = getMSValues('itemPeriod');
-    let url = '/api/items/summary?page=' + _itemState.page + '&limit=' + _itemState.limit + '&search=' + encodeURIComponent(_itemState.search) + '&group=' + encodeURIComponent(_itemState.group) + '&main=' + encodeURIComponent(_itemMain);
-    if (vals.length > 0) {
-        let monthRanges = vals.map(v => {
-            let parts = v.split('-');
-            let first = parts[0] + '-' + parts[1] + '-01';
-            let last = parts[0] + '-' + parts[1] + '-' + new Date(+parts[0], +parts[1], 0).getDate();
-            return { from: first, to: last };
-        });
-        let from = monthRanges[0].from, to = monthRanges[monthRanges.length - 1].to;
-        url += '&periodFrom=' + from + '&to=' + to;
-    }
+    let urlFor = function(main) {
+        let u = '/api/items/summary?page=' + _itemState.page + '&limit=' + _itemState.limit + '&search=' + encodeURIComponent(_itemState.search) + '&group=' + encodeURIComponent(_itemState.group) + '&main=' + encodeURIComponent(main);
+        if (vals.length > 0) {
+            let monthRanges = vals.map(v => {
+                let parts = v.split('-');
+                let first = parts[0] + '-' + parts[1] + '-01';
+                let last = parts[0] + '-' + parts[1] + '-' + new Date(+parts[0], +parts[1], 0).getDate();
+                return { from: first, to: last };
+            });
+            let from = monthRanges[0].from, to = monthRanges[monthRanges.length - 1].to;
+            u += '&periodFrom=' + from + '&to=' + to;
+        }
+        return u;
+    };
+    let isCombined = _itemMain === 'Accessories & Welcome Kit';
     document.getElementById('itemLoader').classList.remove('hidden');
     document.getElementById('gpTableWrap').classList.add('hidden');
     try {
-        let r = await fetch(url).then(x => x.json());
+        let r;
+        if (isCombined) {
+            let [ra, rw] = await Promise.all([
+                fetch(urlFor('Accessories')).then(x => x.json()),
+                fetch(urlFor('Welcome Kit Sales')).then(x => x.json())
+            ]);
+            if (ra.error || rw.error) { document.getElementById('itemLoader').innerHTML = '<span style="color:var(--error)">' + (ra.error || rw.error) + '</span>'; return; }
+            let map = new Map();
+            [...ra.data, ...rw.data].forEach(d => {
+                let e = map.get(d.name);
+                if (!e) { map.set(d.name, { ...d, _src: d._src || [] }); return; }
+                e._src = e._src || [];
+                e.purch_qty = e.purch_qty || d.purch_qty;
+                e.purch_val = e.purch_val || d.purch_val;
+                e.sales_qty = (e.sales_qty || 0) + (d.sales_qty || 0);
+                e.sales_val = (e.sales_val || 0) + (d.sales_val || 0);
+                e.cn_qty = (e.cn_qty || 0) + (d.cn_qty || 0);
+                e.cn_val = (e.cn_val || 0) + (d.cn_val || 0);
+            });
+            ra.data.forEach(d => { let e = map.get(d.name); if (e) e._src.push('Accessories'); });
+            rw.data.forEach(d => { let e = map.get(d.name); if (e) e._src.push('Welcome Kit Sales'); });
+            _gpSrcMap = {};
+            map.forEach((e, k) => { _gpSrcMap[k] = e._src; });
+            map.forEach(e => {
+                let pq = e.purch_qty || 0, pv = e.purch_val || 0, sq = e.sales_qty || 0, sv = e.sales_val || 0, cq = e.cn_qty || 0, cv = e.cn_val || 0;
+                let fromOpening = (pq === 0 && sq > 0);
+                let balQty = pq - sq + cq;
+                let avgRate = pq > 0 ? pv / pq : 0;
+                let balVal = balQty > 0 ? Math.round(avgRate * balQty * 100) / 100 : 0;
+                let cogs = pv + cv - balVal;
+                let gp = fromOpening ? 0 : (sv - cogs);
+                let gpPct = (sv > 0 && !fromOpening) ? (gp / sv * 100) : 0;
+                e.balance_qty = Math.round(balQty * 100) / 100;
+                e.balance_val = balVal;
+                e.gp = Math.round(gp * 100) / 100;
+                e.gp_pct = Math.round(gpPct * 100) / 100;
+                e.from_opening = fromOpening;
+            });
+            r = { data: [...map.values()], total: map.size };
+        } else {
+            r = await fetch(urlFor(_itemMain)).then(x => x.json());
+        }
         _itemState.total = r.total;
         if (r.error) { document.getElementById('itemLoader').innerHTML = '<span style="color:var(--error)">' + r.error + '</span>'; return; }
         let groups = new Set();
@@ -3869,12 +3856,12 @@ async function loadGpItems() {
         let sv = rows.reduce((s,d) => s + d.sales_val, 0);
         let bq = rows.reduce((s,d) => s + d.balance_qty, 0);
         let isVehicles = _itemMain === 'Vehicles';
-        let isAcc = _itemMain === 'Accessories';
+        let isAcc = _itemMain === 'Accessories' || _itemMain === 'Welcome Kit Sales' || _itemMain === 'Accessories & Welcome Kit';
         let colCount = 11;
         let cnTotal = rows.reduce((s,d) => s + d.cn_val, 0);
         let dispSV = isAcc ? sv - cnTotal : sv;
         let adjRows = rows.map(d => {
-            let adjPV = d.purch_val + d.purch_qty * 710;
+            let adjPV = isVehicles ? d.purch_val + d.purch_qty * 710 : d.purch_val;
             let adjAvgRate = d.purch_qty > 0 ? adjPV / d.purch_qty : 0;
             let adjBalVal = d.balance_qty > 0 ? Math.round(adjAvgRate * d.balance_qty * 100) / 100 : 0;
             let adjCogs = adjPV + d.cn_val - adjBalVal;
@@ -3970,8 +3957,13 @@ async function loadChassisDetail(name) {
     let el = document.getElementById(detId);
     if (!el) return;
     let vals = getMSValues('itemPeriod');
-    if (_itemMain === 'Accessories' || _itemMain === 'Welcome Kit Sales') {
-        let url = '/api/items/party-detail?name=' + encodeURIComponent(name) + '&main=' + encodeURIComponent(_itemMain);
+    if (_itemMain === 'Accessories' || _itemMain === 'Welcome Kit Sales' || _itemMain === 'Accessories & Welcome Kit') {
+        let pdMain = _itemMain;
+        if (_itemMain === 'Accessories & Welcome Kit') {
+            let srcs = _gpSrcMap[name] || [];
+            pdMain = srcs.length === 1 && srcs[0] === 'Welcome Kit Sales' ? 'Welcome Kit Sales' : (srcs.length === 1 ? 'Accessories' : 'Accessories & Welcome Kit');
+        }
+        let url = '/api/items/party-detail?name=' + encodeURIComponent(name) + '&main=' + encodeURIComponent(pdMain);
         if (vals.length > 0) {
             let monthRanges = vals.map(v => {
                 let parts = v.split('-');
