@@ -1,0 +1,6 @@
+{
+  "users": [
+    { "email": "ganeshkasurde26@gmail.com", "name": "Ganesh Kasurde", "role": "superadmin" },
+    { "email": "stafflodha@gmail.com", "name": "Staff Lodha", "role": "client" }
+  ]
+}
