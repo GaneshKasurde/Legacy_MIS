@@ -150,6 +150,23 @@ async function findUserByEmail(email) {
     if (p) {
         const [rows] = await p.query('SELECT id, email, name, role, is_active FROM app_users WHERE email = ?', [lookup]);
         if (rows[0]) return rows[0];
+        const fileUsers = allowlistFromFile();
+        if (fileUsers) {
+            const match = fileUsers.find(u => u.email === lookup);
+            if (match) {
+                try {
+                    await p.query(
+                        'INSERT INTO app_users (email, name, role, is_active) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role), is_active = 1',
+                        [match.email, match.name, match.role]);
+                    const [created] = await p.query('SELECT id, email, name, role, is_active FROM app_users WHERE email = ?', [lookup]);
+                    if (created[0]) return created[0];
+                } catch (e) {
+                    console.error('auto-provision user error:', e.message);
+                }
+                return { id: -1, email: match.email, name: match.name, role: match.role, is_active: 1 };
+            }
+        }
+        return null;
     }
     const fileUsers = allowlistFromFile();
     if (fileUsers) {
