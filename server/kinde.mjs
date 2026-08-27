@@ -76,16 +76,24 @@ export async function completeKindeFlow(req) {
     flowStore.delete(state);
     const currentUrl = new URL(req.protocol + '://' + req.get('host') + req.originalUrl);
     const redirUri = callbackUri();
-    console.log('[Kinde] token exchange redirect_uri:', redirUri);
-    const tokenSet = await authorizationCodeGrant(config, currentUrl, {
-        expectedState: state,
-        pkceCodeVerifier: flow.codeVerifier,
-        redirect_uri: redirUri
-    });
-    const claims = tokenSet.claims();
-    const email = String(claims.email || '').toLowerCase().trim();
-    const name = String(claims.name || claims.given_name || claims.preferred_username || '');
-    return { email, name, device: flow.device || null };
+    console.log('[Kinde] token exchange - redirect_uri:', redirUri, 'state:', state.slice(0, 8) + '...', 'code:', !!req.query.code);
+    try {
+        const tokenSet = await authorizationCodeGrant(config, currentUrl, {
+            expectedState: state,
+            pkceCodeVerifier: flow.codeVerifier,
+            redirect_uri: redirUri
+        });
+        const claims = tokenSet.claims();
+        const email = String(claims.email || '').toLowerCase().trim();
+        const name = String(claims.name || claims.given_name || claims.preferred_username || '');
+        console.log('[Kinde] token exchange OK, email:', email);
+        return { email, name, device: flow.device || null };
+    } catch (e) {
+        console.error('[Kinde] authorizationCodeGrant error:', e.message);
+        if (e.body) console.error('[Kinde] error body:', JSON.stringify(e.body));
+        if (e.response) console.error('[Kinde] error status:', e.response.status);
+        throw e;
+    }
 }
 
 export async function kindeLogoutUrl(postLogoutRedirectUri) {
