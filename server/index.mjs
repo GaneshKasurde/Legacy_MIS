@@ -326,6 +326,7 @@ app.get('/auth/kinde/login', async (req, res) => {
 app.get('/auth/kinde/callback', async (req, res) => {
     if (!isCloudMode()) return res.redirect('/');
     try {
+        console.log('[Kinde] callback query:', JSON.stringify({ state: !!req.query.state, code: !!req.query.code, error: req.query.error, error_description: req.query.error_description }));
         const { email, name, device } = await completeKindeFlow(req);
         const user = await findUserByEmail(email);
         if (!user || !user.is_active) {
@@ -358,7 +359,7 @@ app.get('/auth/kinde/callback', async (req, res) => {
         console.log('[Kinde] sign-in OK: ' + user.email + ' (role=' + (user.role || 'client') + ')');
         res.redirect('/');
     } catch (e) {
-        console.error('Kinde callback error:', e.message);
+        console.error('Kinde callback error:', e.message, e.body || '', e.status || '');
         res.redirect('/?error=signin_failed');
     }
 });
