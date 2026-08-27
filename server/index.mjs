@@ -630,7 +630,12 @@ let pool;
 let dbSchema;
 
 async function getPool() {
-    if (pool) return pool;
+    if (pool) {
+        try { await pool.query('SELECT 1'); return pool; } catch (e) {
+            if (e.message && e.message.includes('closed')) { try { await pool.end(); } catch {} pool = null; }
+            else return pool;
+        }
+    }
     try {
         let cfg = readConfig().database;
         if (dbSchema) cfg.schema = dbSchema;
@@ -888,6 +893,7 @@ async function computeStockWA(periodFrom, toDate, op, groupFilter) {
   }
   return { total: Math.round(total * 100) / 100, items };
 }
+
 function qlike(s) { return "'%" + s.replace(/'/g, "''") + "%'"; }
 function daysDiff(a, b) {
     if (!a || !b) return 9999;
@@ -1281,10 +1287,10 @@ app.get('/api/dashboard', async (req, res) => {
             jobs.push(computeStockWA(periodFrom, to, 'cs', group).then(v => { closing_stock = baseOpening + v.total; }));
         }
         jobs.push(
-            query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent IN ('Sales Accounts','Spares Sales')" + dateClause).then(x => { sales = +(x.data[0]?.val || 0); }),
-            query("SELECT ROUND(-SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE l.parent = 'Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'" + dateClause).then(x => { purchases = +(x.data[0]?.val || 0); }),
-            query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent = 'Direct Incomes'" + dateClause).then(x => { directIncome = +(x.data[0]?.val || 0); }),
-            query("SELECT ROUND(SUM(a.amount), 3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent = 'Indirect Incomes'" + dateClause).then(x => { indirectIncome = +(x.data[0]?.val || 0); })
+            query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales')" + dateClause).then(x => { sales = +(x.data[0]?.val || 0); }),
+            query("SELECT ROUND(-SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE l.parent = 'Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' " + dateClause).then(x => { purchases = +(x.data[0]?.val || 0); }),
+            query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent = 'Direct Incomes'" + dateClause).then(x => { directIncome = +(x.data[0]?.val || 0); }),
+            query("SELECT ROUND(SUM(a.amount), 3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent = 'Indirect Incomes'" + dateClause).then(x => { indirectIncome = +(x.data[0]?.val || 0); })
         );
         // Check uploaded stock data
         let uploadedOpen = null, uploadedClose = null;
@@ -1329,10 +1335,10 @@ app.get('/api/dashboard/details', async (req, res) => {
         let rows = [];
 
         if (card === 'sales') {
-            let r = await query("SELECT v.date, COALESCE(l.parent,'') group_name, a.ledger particulars, COALESCE(v.voucher_number,'') vch_no, a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent IN ('Sales Accounts','Spares Sales') AND v.date>=" + q(f) + " AND v.date<=" + q(t) + " ORDER BY v.date, v.voucher_number");
+            let r = await query("SELECT v.date, COALESCE(l.parent,'') group_name, a.ledger particulars, COALESCE(v.voucher_number,'') vch_no, a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales') AND v.date>=" + q(f) + " AND v.date<=" + q(t) + " ORDER BY v.date, v.voucher_number");
             rows = r.data;
         } else if (card === 'purchases') {
-            let r = await query("SELECT v.date, COALESCE(l.parent,'') group_name, a.ledger particulars, COALESCE(v.voucher_number,'') vch_no, -a.amount amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND v.date>=" + q(f) + " AND v.date<=" + q(t) + " ORDER BY v.date, v.voucher_number");
+            let r = await query("SELECT v.date, COALESCE(l.parent,'') group_name, a.ledger particulars, COALESCE(v.voucher_number,'') vch_no, -a.amount amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND v.date>=" + q(f) + " AND v.date<=" + q(t) + " ORDER BY v.date, v.voucher_number");
             rows = r.data;
         } else if (card === 'opening_stock' || card === 'closing_stock') {
             let res = await computeStockWA(pf, card === 'opening_stock' ? f : t, card === 'opening_stock' ? 'os' : 'cs', group);
@@ -1353,8 +1359,8 @@ app.get('/api/dashboard/details', async (req, res) => {
             let osVal = baseOpening + osRes.total;
             let csRes = await computeStockWA(pf, t, 'cs', group);
             let csVal = baseOpening + csRes.total;
-            let sq = await query("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent IN ('Sales Accounts','Spares Sales') AND v.date>=" + q(f) + " AND v.date<=" + q(t));
-            let pq = await query("SELECT ROUND(-SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND v.date>=" + q(f) + " AND v.date<=" + q(t));
+            let sq = await query("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales') AND v.date>=" + q(f) + " AND v.date<=" + q(t));
+            let pq = await query("SELECT ROUND(-SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND v.date>=" + q(f) + " AND v.date<=" + q(t));
             let sv = +(sq.data[0]?.val || 0), pv = +(pq.data[0]?.val || 0);
             let gl = osVal + pv - sv - csVal;
             rows = [
@@ -1380,7 +1386,7 @@ app.get('/api/expenses', async (req, res) => {
         let filterWhere = '';
         if (category === 'Purchase') filterWhere = ' AND l.parent=\'Purchase Accounts\'';
         else if (category === 'Indirect Expenses') filterWhere = ' AND l.parent!=\'Purchase Accounts\'';
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let dateWhere = '';
         if (from || to) {
             let now = new Date();
@@ -1396,13 +1402,15 @@ app.get('/api/expenses', async (req, res) => {
             } else {
                 grpWhere = "l.parent='" + group.replace(/'/g,"\\'") + "'";
             }
-            let ss = "SELECT a.ledger particulars, l.parent sub_group, ROUND(-SUM(a.amount),2) amount " +
+            let ss = "SELECT a.ledger particulars, l.parent sub_group, " +
+                "(SELECT COUNT(*) FROM mst_ledger WHERE parent = a.ledger) as child_count, " +
+                "ROUND(-SUM(a.amount),2) amount " +
                 "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name " +
                 "WHERE " + grpWhere + " AND " + exclude + (dateWhere ? " AND " + dateWhere : "") +
                 " GROUP BY a.ledger, l.parent ORDER BY amount DESC";
             let r = await query(ss);
             let rows = r.data.map(row => ({
-                particulars: row.particulars, sub_group: row.sub_group, amount: +row.amount
+                particulars: row.particulars, sub_group: row.sub_group, has_children: +row.child_count > 0, amount: +row.amount
             }));
             let total = rows.reduce((s, r) => s + r.amount, 0);
             return res.json({ rows, total_purchases: 0, total_indirect: total, total_expenses: total });
@@ -1425,6 +1433,96 @@ app.get('/api/expenses', async (req, res) => {
         let totalIndirect = rows.filter(r => r.category === 'Indirect Expenses').reduce((s, r) => s + r.amount, 0);
         res.json({ rows, total_purchases: totalPurchases, total_indirect: totalIndirect, total_expenses: totalPurchases + totalIndirect });
     } catch (e) { res.json({ error: e.message, rows: [], total_purchases: 0, total_indirect: 0, total_expenses: 0 }); }
+});
+
+app.get('/api/expenses-dashboard', async (req, res) => {
+    try {
+        let { from, to, category } = req.query;
+        let q = quote;
+        let rentGrps = ["'Shop 11'","'Shop 12'","'Shop 13'","'Workshop Rent'","'Rent Expense'"];
+        let rentGrpStr = rentGrps.join(',');
+        let baseWhere = "l.parent='Purchase Accounts' OR l.parent IN ('Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent')";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
+        let now = new Date();
+        let mm = String(now.getMonth() + 1).padStart(2,'0');
+        let dd = String(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()).padStart(2,'0');
+        let defTo = now.getFullYear() + '-' + mm + '-' + dd;
+        let dFrom = from || '2025-07-01';
+        let dTo = to || defTo;
+        let dateWhere = "v.date>=" + q(dFrom) + " AND v.date<=" + q(dTo);
+
+        // Previous period: same duration before current period start
+        let pStart = new Date(dFrom);
+        let pEnd = new Date(dTo);
+        let duration = pEnd - pStart;
+        let prevEnd = new Date(pStart);
+        prevEnd.setDate(prevEnd.getDate() - 1);
+        let prevStart = new Date(prevEnd);
+        prevStart.setDate(prevStart.getDate() - Math.ceil(duration / (1000*60*60*24)));
+        let pFrom = prevStart.getFullYear() + '-' + String(prevStart.getMonth()+1).padStart(2,'0') + '-' + String(prevStart.getDate()).padStart(2,'0');
+        let pTo = prevEnd.getFullYear() + '-' + String(prevEnd.getMonth()+1).padStart(2,'0') + '-' + String(prevEnd.getDate()).padStart(2,'0');
+        let prevDateWhere = "v.date>=" + q(pFrom) + " AND v.date<=" + q(pTo);
+
+        let grpMap = "CASE WHEN l.parent IN (" + rentGrpStr + ") THEN 'Rent Expenses' WHEN l.parent='Purchase Accounts' THEN 'Purchase Accounts' ELSE l.parent END";
+        let catExpr = "CASE WHEN l.parent='Purchase Accounts' THEN 'Purchase' ELSE 'Indirect Expenses' END";
+
+        // Current period groups
+        let sCur = "SELECT " + grpMap + " 'group', " + catExpr + " category, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (" + baseWhere + ") AND " + exclude + " AND " + dateWhere + " GROUP BY 1,2 ORDER BY amount DESC";
+        let rCur = await query(sCur);
+        let curRows = rCur.data.map(r => ({ group: r.group, category: r.category, amount: +r.amount }));
+        let curPurchases = curRows.filter(r => r.category === 'Purchase').reduce((s,r) => s + r.amount, 0);
+        let curIndirect = curRows.filter(r => r.category === 'Indirect Expenses').reduce((s,r) => s + r.amount, 0);
+        let curTotal = curPurchases + curIndirect;
+
+        // Previous period groups
+        let sPrev = "SELECT " + grpMap + " 'group', " + catExpr + " category, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (" + baseWhere + ") AND " + exclude + " AND " + prevDateWhere + " GROUP BY 1,2 ORDER BY amount DESC";
+        let rPrev = await query(sPrev);
+        let prevRows = rPrev.data.map(r => ({ group: r.group, category: r.category, amount: +r.amount }));
+        let prevPurchases = prevRows.filter(r => r.category === 'Purchase').reduce((s,r) => s + r.amount, 0);
+        let prevIndirect = prevRows.filter(r => r.category === 'Indirect Expenses').reduce((s,r) => s + r.amount, 0);
+        let prevTotal = prevPurchases + prevIndirect;
+
+        // Monthly trend (current period only)
+        let sMonthly = "SELECT DATE_FORMAT(v.date,'%Y-%m') month, " + grpMap + " 'group', " + catExpr + " category, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (" + baseWhere + ") AND " + exclude + " AND " + dateWhere + " GROUP BY 1,2,3 ORDER BY month";
+        let rMonthly = await query(sMonthly);
+        let monthlyMap = {};
+        rMonthly.data.forEach(r => {
+            if (!monthlyMap[r.month]) monthlyMap[r.month] = { month: r.month, purchase: 0, indirect: 0, total: 0 };
+            let amt = +r.amount;
+            if (r.category === 'Purchase') monthlyMap[r.month].purchase += amt;
+            else monthlyMap[r.month].indirect += amt;
+            monthlyMap[r.month].total += amt;
+        });
+        let monthlyTrend = Object.values(monthlyMap).sort((a,b) => a.month.localeCompare(b.month));
+
+        // Previous period monthly trend for sparklines
+        let sPrevMonthly = "SELECT DATE_FORMAT(v.date,'%Y-%m') month, " + grpMap + " 'group', " + catExpr + " category, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (" + baseWhere + ") AND " + exclude + " AND " + prevDateWhere + " GROUP BY 1,2,3 ORDER BY month";
+        let rPrevMonthly = await query(sPrevMonthly);
+        let prevMonthlyMap = {};
+        rPrevMonthly.data.forEach(r => {
+            if (!prevMonthlyMap[r.month]) prevMonthlyMap[r.month] = { purchase: 0, indirect: 0, total: 0 };
+            let amt = +r.amount;
+            if (r.category === 'Purchase') prevMonthlyMap[r.month].purchase += amt;
+            else prevMonthlyMap[r.month].indirect += amt;
+            prevMonthlyMap[r.month].total += amt;
+        });
+        let prevMonthlyTrend = Object.values(prevMonthlyMap).sort((a,b) => a.month.localeCompare(b.month));
+
+        // Indirect groups detail
+        let indirectGroups = curRows.filter(r => r.category === 'Indirect Expenses').sort((a,b) => b.amount - a.amount);
+
+        // Previous period indirect groups for variance
+        let prevIndirectGroups = {};
+        prevRows.filter(r => r.category === 'Indirect Expenses').forEach(r => { prevIndirectGroups[r.group] = r.amount; });
+
+        res.json({
+            current: { purchases: curPurchases, indirect: curIndirect, total: curTotal, groups: curRows, indirectGroups },
+            previous: { purchases: prevPurchases, indirect: prevIndirect, total: prevTotal, indirectGroups: prevRows.filter(r => r.category === 'Indirect Expenses') },
+            monthlyTrend,
+            prevMonthlyTrend,
+            period: { from: dFrom, to: dTo, prevFrom: pFrom, prevTo: pTo }
+        });
+    } catch (e) { res.json({ error: e.message }); }
 });
 
 app.get('/api/months', async (req, res) => {
@@ -1456,7 +1554,9 @@ app.get('/api/config', async (req, res) => {
 app.get('/api/dashboard/top-items', async (req, res) => {
     try {
         let { from, to } = req.query;
-        let pf = from || '2025-07-01';
+        let cfgRes = await query("SELECT value FROM config WHERE name = 'Period From'");
+        let periodFrom = cfgRes.data[0]?.value || '2025-04-01';
+        let pf = from || periodFrom;
         let t = to || new Date().toISOString().slice(0, 10);
         let p = await getPool(); if (!p) return res.json({ error: 'No database' });
         let q = quote;
@@ -1490,6 +1590,96 @@ app.get('/api/dashboard/top-items', async (req, res) => {
         }
         res.json(results);
     } catch (err) { console.error('Top items error:', err.stack); res.status(500).json({ error: err.message }); }
+});
+
+// ── Dashboard: Per-Vehicle Month-wise Opening/Closing Stock ──
+app.get('/api/dashboard/vehicle-stock', async (req, res) => {
+    try {
+        let { from, to } = req.query;
+        let pf = from || '2025-04-01';
+        let t = to || new Date().toISOString().slice(0, 10);
+
+        let cfgRes = await query("SELECT value FROM config WHERE name = 'Period From'");
+        let periodFrom = cfgRes.data[0]?.value || '2025-04-01';
+
+        let baseRes = await query(
+            "SELECT s.name AS item, ROUND(COALESCE(-s.opening_value,0),2) AS base_val, ROUND(COALESCE(-s.opening_balance,0),4) AS base_qty " +
+            "FROM mst_stock_item s LEFT JOIN mst_stock_group sg ON s.parent=sg.name " +
+            "WHERE (sg.parent IN ('Vehicles') OR sg.name IN ('Vehicles'))"
+        );
+        let baseMap = {};
+        for (let r of baseRes.data) baseMap[r.item] = { val: +r.base_val || 0, qty: +r.base_qty || 0 };
+
+        let txRes = await query(
+            "SELECT i.item, DATE_FORMAT(v.date,'%Y-%m-%d') AS txdate, v.voucher_type, i.quantity, i.amount " +
+            "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
+            "JOIN mst_stock_item s ON i.item=s.name " +
+            "LEFT JOIN mst_stock_group sg ON s.parent=sg.name " +
+            "WHERE v.date>=? AND v.date<=? AND (sg.parent IN ('Vehicles') OR sg.name IN ('Vehicles')) " +
+            "ORDER BY i.item, v.date, v.guid", [periodFrom, t]
+        );
+
+        let itemTxns = {};
+        for (let tx of txRes.data) { if (!itemTxns[tx.item]) itemTxns[tx.item] = []; itemTxns[tx.item].push(tx); }
+
+        let months = [];
+        let sy = +pf.split('-')[0], sm = +pf.split('-')[1];
+        let ey = +t.split('-')[0], em = +t.split('-')[1];
+        let mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        while (sy < ey || (sy === ey && sm <= em)) {
+            let last = new Date(sy, sm, 0).getDate();
+            let key = sy + '-' + String(sm).padStart(2,'0');
+            months.push({ key, to: key + '-' + String(last).padStart(2,'0'), label: mNames[sm-1] + ' ' + sy });
+            sm++; if (sm > 12) { sm = 1; sy++; }
+        }
+
+        let vehicles = [];
+        for (let [name, tlist] of Object.entries(itemTxns)) {
+            let base = baseMap[name] || { val: 0, qty: 0 };
+            let rQty = base.qty, rVal = base.val;
+            let stockAtEnd = {};
+            let mIdx = 0;
+            for (let tx of tlist) {
+                let txDate = tx.txdate;
+                while (mIdx < months.length && txDate > months[mIdx].to) {
+                    stockAtEnd[months[mIdx].key] = { qty: Math.round(rQty * 100) / 100, val: Math.round(rVal * 100) / 100 };
+                    mIdx++;
+                }
+                if (mIdx >= months.length) break;
+                let q = +tx.quantity, a = +tx.amount;
+                if (q > 0) {
+                    if (tx.voucher_type === 'Credit Note') {
+                        if (rQty > 0) { let waRate = rVal / rQty; rQty += q; rVal += q * waRate; }
+                        else if (rQty < 0) { let fill = Math.min(q, -rQty); rQty += fill; q -= fill; if (q > 0) rQty += q; }
+                        else { rQty += q; }
+                    } else {
+                        if (rQty < 0) { let fill = Math.min(q, -rQty); rQty += fill; q -= fill; if (q > 0) { let rate = Math.abs(a) / (+tx.quantity); rQty += q; rVal += q * rate; } }
+                        else { rQty += q; rVal += Math.abs(a); }
+                    }
+                } else if (q < 0) {
+                    if (rQty > 0) { let rate = rVal / rQty; let consume = Math.min(Math.abs(q), rQty); rQty -= consume; rVal -= consume * rate; q += consume; }
+                    if (q < 0) rQty += q;
+                }
+            }
+            while (mIdx < months.length) {
+                stockAtEnd[months[mIdx].key] = { qty: Math.round(rQty * 100) / 100, val: Math.round(rVal * 100) / 100 };
+                mIdx++;
+            }
+            let hasData = tlist.length > 0 || base.val !== 0;
+            if (!hasData) continue;
+            let mdata = months.map(m => {
+                let c = stockAtEnd[m.key] || { qty: 0, val: 0 };
+                return { close_qty: c.qty, close_val: c.val };
+            });
+            vehicles.push({ name, data: mdata });
+        }
+        vehicles.sort((a, b) => {
+            let av = a.data.length ? a.data[a.data.length - 1].close_val : 0;
+            let bv = b.data.length ? b.data[b.data.length - 1].close_val : 0;
+            return Math.abs(bv) - Math.abs(av);
+        });
+        res.json({ months, vehicles });
+    } catch (err) { console.error('Vehicle stock error:', err.stack); res.status(500).json({ error: err.message }); }
 });
 
 app.get('/api/invoices', async (req, res) => {
@@ -1676,8 +1866,8 @@ app.get('/api/monthly-trend', async (req, res) => {
         if (from && to) whereClause = " WHERE v.date >= " + quote(from) + " AND v.date <= " + quote(to);
         let r = await query(
           "SELECT DATE_FORMAT(v.date, '%Y-%m') month, " +
-          "ROUND(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent IN ('Sales Accounts','Spares Sales') THEN a.amount ELSE 0 END), 2) sales, " +
-          "ROUND(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' THEN -a.amount ELSE 0 END), 2) purchases " +
+          "ROUND(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales') THEN a.amount ELSE 0 END), 2) sales, " +
+          "ROUND(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END), 2) purchases " +
           "FROM trn_voucher v JOIN trn_accounting a ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name " +
           whereClause + " GROUP BY month ORDER BY month");
         res.json({ data: r.data });
@@ -1691,8 +1881,8 @@ app.get('/api/daily-trend', async (req, res) => {
         let whereClause = " WHERE v.date >= " + quote(from) + " AND v.date <= " + quote(to);
         let r = await query(
           "SELECT DATE_FORMAT(v.date, '%Y-%m-%d') day, " +
-          "ROUND(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' AND l.parent IN ('Sales Accounts','Spares Sales') THEN a.amount ELSE 0 END), 2) sales, " +
-          "ROUND(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%' THEN -a.amount ELSE 0 END), 2) purchases " +
+          "ROUND(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales') THEN a.amount ELSE 0 END), 2) sales, " +
+          "ROUND(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END), 2) purchases " +
           "FROM trn_voucher v JOIN trn_accounting a ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name " +
           whereClause + " GROUP BY day ORDER BY day");
         res.json({ data: r.data });
@@ -2463,7 +2653,9 @@ app.get('/api/items/detail', async (req, res) => {
 app.get('/api/items/summary', async (req, res) => {
     try {
         let { search, group, main, page = 1, limit = 100 } = req.query;
-        let pf = req.query.from || req.query.periodFrom || '2025-07-01';
+        let cfgRes = await query("SELECT value FROM config WHERE name = 'Period From'");
+        let periodFrom = cfgRes.data[0]?.value || '2025-04-01';
+        let pf = req.query.from || req.query.periodFrom || periodFrom;
         let to = req.query.to || new Date().toISOString().slice(0, 10);
         let conditions, salesTypes = "'Sales','Sales Gear'";
         if (main === 'Spares Sales') {
@@ -2474,6 +2666,8 @@ app.get('/api/items/summary', async (req, res) => {
         } else if (main === 'Accessories') {
             conditions = ["(s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR s.parent='Accessories')"];
             salesTypes = "'Sales'";
+        } else if (main === 'Accessories & Welcome Kit') {
+            conditions = ["(s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR s.parent='Accessories')"];
         } else {
             conditions = ["(s.parent IN (SELECT name FROM mst_stock_group WHERE parent IN ('Accessories','Vehicles','Spares Sales','Welcome Kit Sales') OR name IN ('Accessories','Vehicles','Spares Sales','Welcome Kit Sales')) OR COALESCE(s.parent,'')='')"];
         }
@@ -2499,6 +2693,17 @@ app.get('/api/items/summary', async (req, res) => {
                 [pf, to, ...names]);
             extra.forEach(r => { if (!nameSet.has(r.item)) { nameSet.add(r.item); names.push(r.item); rows.push({ name: r.item, parent: '' }); } });
         }
+        if (main === 'Accessories & Welcome Kit' && names.length) {
+            let nameSet = new Set(names);
+            let [extra] = await p.query(
+                "SELECT DISTINCT i.item FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
+                "JOIN mst_stock_item si ON si.name=i.item " +
+                "WHERE v.voucher_type='Sales Gear' " +
+                "AND i.item NOT IN (" + names.map(() => '?').join(',') + ") " +
+                "AND NOT (si.parent IN (SELECT name FROM mst_stock_group WHERE parent='Vehicles') OR si.parent='Vehicles')",
+                [...names]);
+            extra.forEach(r => { if (!nameSet.has(r.item)) { nameSet.add(r.item); names.push(r.item); rows.push({ name: r.item, parent: '' }); } });
+        }
         let txnMap = {};
         if (names.length) {
             let ph = names.map(() => '?').join(',');
@@ -2507,23 +2712,23 @@ app.get('/api/items/summary', async (req, res) => {
                     "WITH voucher_acc AS (" +
                     "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                     "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                    "  WHERE l.name='Accessories Sales' AND v.voucher_type IN ('Sales','Credit Note') AND v.date>=? AND v.date<=?" +
+                    "  WHERE l.name='Accessories Sales' AND v.voucher_type IN ('Sales','Sales Gear','Credit Note') AND v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     "), voucher_inv_acc AS (" +
                     "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
                     "  FROM trn_voucher v JOIN trn_inventory i ON i.guid=v.guid" +
                     "  JOIN mst_stock_item si ON si.name=i.item" +
-                    "  WHERE v.voucher_type IN ('Sales','Credit Note')" +
+                    "  WHERE v.voucher_type IN ('Sales','Sales Gear','Credit Note')" +
                     "  AND (si.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR si.parent='Accessories')" +
                     "  AND v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     ") SELECT i.item," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount) ELSE 0 END),0) AS purch_val," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Sales' THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Sales' THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS cn_val" +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales','Sales Gear') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales','Sales Gear') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS cn_val" +
                     " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
                     " LEFT JOIN voucher_acc va ON va.guid=v.guid" +
                     " LEFT JOIN voucher_inv_acc vi ON vi.guid=v.guid" +
@@ -2545,15 +2750,52 @@ app.get('/api/items/summary', async (req, res) => {
                     ") SELECT i.item," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount) ELSE 0 END),0) AS purch_val," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS cn_val" +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS cn_val" +
                     " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
                     " LEFT JOIN voucher_acc va ON va.guid=v.guid" +
                     " LEFT JOIN voucher_inv_acc vi ON vi.guid=v.guid" +
                     " WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=? GROUP BY i.item",
                     [pf, to, pf, to, ...names, pf, to]);
+                summaries.forEach(s => { txnMap[s.item] = s; });
+            } else if (main === 'Accessories & Welcome Kit') {
+                let [summaries] = await p.query(
+                    "WITH voucher_acc AS (" +
+                    "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
+                    "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
+                    "  WHERE l.name IN ('Accessories Sales','Welcome Kit Sales') AND v.voucher_type IN ('Sales Gear','Sales','Credit Note') AND v.date>=? AND v.date<=?" +
+                    "  GROUP BY v.guid" +
+                    "), voucher_inv_acc AS (" +
+                    "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
+                    "  FROM trn_voucher v JOIN voucher_acc va ON va.guid=v.guid JOIN trn_inventory i ON i.guid=v.guid" +
+                    "  WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=?" +
+                    "  GROUP BY v.guid" +
+                    "), purch_ledger AS (" +
+                    "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as purch_amt" +
+                    "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
+                    "  WHERE v.voucher_type='Purchase' AND l.name IN ('Accessories Purchase','Welcome Kit Purchases') AND v.date>=? AND v.date<=?" +
+                    "  GROUP BY v.guid" +
+                    "), purch_inv AS (" +
+                    "  SELECT v.guid, SUM(ABS(i.amount)) as inv_total" +
+                    "  FROM trn_voucher v JOIN purch_ledger pl ON pl.guid=v.guid JOIN trn_inventory i ON i.guid=v.guid" +
+                    "  WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=?" +
+                    "  GROUP BY v.guid" +
+                    ") SELECT i.item," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount)*pl.purch_amt/NULLIF(pi.inv_total,0) ELSE 0 END),0) AS purch_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS cn_val" +
+                    " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
+                    " LEFT JOIN voucher_acc va ON va.guid=v.guid" +
+                    " LEFT JOIN voucher_inv_acc vi ON vi.guid=v.guid" +
+                    " LEFT JOIN purch_ledger pl ON pl.guid=v.guid AND v.voucher_type='Purchase'" +
+                    " LEFT JOIN purch_inv pi ON pi.guid=v.guid AND v.voucher_type='Purchase'" +
+                    " WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=? GROUP BY i.item",
+                    [pf, to, ...names, pf, to, pf, to, ...names, pf, to, ...names, pf, to]);
                 summaries.forEach(s => { txnMap[s.item] = s; });
             } else {
                 let [summaries] = await p.query(
@@ -2589,21 +2831,104 @@ app.get('/api/items/summary', async (req, res) => {
                 }
             }
         }
+        let tallyMap = {};
+        let hasPeriod = !!(req.query.from || req.query.periodFrom);
+        if (names.length) {
+            try {
+                let ph3 = names.map(() => '?').join(',');
+                let [tallyRows] = await p.query(
+                    "SELECT name, opening_balance, opening_value, closing_balance, closing_value FROM mst_stock_item WHERE name IN (" + ph3 + ")",
+                    names);
+                tallyRows.forEach(r => { tallyMap[r.name] = r; });
+            } catch (e) { console.error('Tally closing error:', e.message); }
+        }
+        let computedStock = {};
+        if (hasPeriod && names.length) {
+            let useFifo = (main === 'Vehicles');
+            if (useFifo) {
+                let ph4 = names.map(() => '?').join(',');
+                let [batchSums] = await p.query(
+                    "SELECT b.item, b.name as batch, SUM(b.quantity) as net_qty, SUM(b.amount) as net_amt " +
+                    "FROM trn_batch b JOIN trn_voucher v ON v.guid=b.guid " +
+                    "WHERE b.item IN (" + ph4 + ") AND b.name NOT IN ('Primary Batch','') AND v.date<=? " +
+                    "GROUP BY b.item, b.name HAVING SUM(b.quantity) > 0",
+                    [...names, to]);
+                let byItem = {};
+                for (let b of batchSums) {
+                    if (!byItem[b.item]) byItem[b.item] = { qty: 0, val: 0 };
+                    byItem[b.item].qty += +b.net_qty;
+                    byItem[b.item].val += Math.abs(+b.net_amt);
+                }
+                for (let nm of names) {
+                    let s = byItem[nm] || { qty: 0, val: 0 };
+                    computedStock[nm] = { qty: Math.round(s.qty * 100) / 100, val: Math.round(s.val * 100) / 100 };
+                }
+            } else {
+                let cfgRes = await query("SELECT value FROM config WHERE name = 'Period From'");
+                let periodFromCfg = cfgRes.data[0]?.value || '2025-04-01';
+                let ph4 = names.map(() => '?').join(',');
+                let [allTxns] = await p.query(
+                    "SELECT i.item, v.date, v.voucher_type, i.quantity, i.amount " +
+                    "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
+                    "WHERE i.item IN (" + ph4 + ") AND v.date>=? AND v.date<=? ORDER BY i.item, v.date, v.guid",
+                    [...names, periodFromCfg, to]);
+                let txByItem = {};
+                for (let tx of allTxns) { if (!txByItem[tx.item]) txByItem[tx.item] = []; txByItem[tx.item].push(tx); }
+                for (let nm of names) {
+                    let tly = tallyMap[nm];
+                    let openQty = -(+tly?.opening_balance || 0);
+                    let openVal = -(+tly?.opening_value || 0);
+                    let txns = txByItem[nm] || [];
+                    let rQty = openQty, rVal = openVal;
+                    for (let tx of txns) {
+                        let q = +tx.quantity, a = +tx.amount;
+                        if (q > 0) {
+                            if (tx.voucher_type === 'Credit Note') {
+                                if (rQty > 0) { let waRate = rVal / rQty; rQty += q; rVal += q * waRate; }
+                                else if (rQty < 0) { let fill = Math.min(q, -rQty); rQty += fill; q -= fill; if (q > 0) rQty += q; }
+                                else { rQty += q; }
+                            } else {
+                                if (rQty < 0) { let fill = Math.min(q, -rQty); rQty += fill; q -= fill; if (q > 0) { let rate = Math.abs(a) / (+tx.quantity); rQty += q; rVal += q * rate; } }
+                                else { rQty += q; rVal += Math.abs(a); }
+                            }
+                        } else if (q < 0) {
+                            if (rQty > 0) { let rate = rVal / rQty; let consume = Math.min(Math.abs(q), rQty); rQty -= consume; rVal -= consume * rate; q += consume; }
+                            if (q < 0) rQty += q;
+                        }
+                    }
+                    computedStock[nm] = { qty: Math.round(rQty * 100) / 100, val: rQty > 0 ? Math.round(rVal * 100) / 100 : 0 };
+                }
+            }
+        }
         let items = rows.map(row => {
             let t = txnMap[row.name] || {};
             let pq = +t.purch_qty || 0, pv = +t.purch_val || 0;
             let sq = +t.sales_qty || 0, sv = +t.sales_val || 0;
             let cq = +t.cn_qty || 0, cv = +t.cn_val || 0;
             let fromOpening = (pq === 0 && sq > 0);
-            let balQty = pq - sq + cq;
-            let avgRate = pq > 0 ? pv / pq : 0;
-            let balVal = balQty > 0 ? Math.round(avgRate * balQty * 100) / 100 : 0;
+            let balQty, balVal;
+            if (hasPeriod && computedStock[row.name] !== undefined) {
+                balQty = computedStock[row.name].qty;
+                balVal = computedStock[row.name].val;
+            } else {
+                let tly = tallyMap[row.name];
+                if (tly && ((+tly.closing_balance || 0) !== 0 || (+tly.closing_value || 0) !== 0)) {
+                    balQty = +tly.closing_balance || 0;
+                    balVal = +tly.closing_value || 0;
+                } else {
+                    balQty = pq - sq + cq;
+                    let avgRate = pq > 0 ? pv / pq : 0;
+                    balVal = balQty > 0 ? Math.round(avgRate * balQty * 100) / 100 : 0;
+                }
+            }
             let cogs = pv + cv - balVal;
             let gp = fromOpening ? 0 : (sv - cogs);
             let gpPct = (sv > 0 && !fromOpening) ? (gp / sv * 100) : 0;
-            return { name: row.name, parent: row.parent || '', purch_qty: Math.round(pq * 100) / 100, purch_val: Math.round(pv * 100) / 100, sales_qty: Math.round(sq * 100) / 100, sales_val: Math.round(sv * 100) / 100, cn_qty: Math.round(cq * 100) / 100, cn_val: Math.round(cv * 100) / 100, gp: Math.round(gp * 100) / 100, gp_pct: Math.round(gpPct * 100) / 100, balance_qty: Math.round(balQty * 100) / 100, balance_val: balVal, from_opening: fromOpening };
+            return { name: row.name, parent: row.parent || '', purch_qty: Math.round(pq * 100) / 100, purch_val: Math.round(pv * 100) / 100, sales_qty: Math.round(sq * 100) / 100, sales_val: Math.round(sv * 100) / 100, cn_qty: Math.round(cq * 100) / 100, cn_val: Math.round(cv * 100) / 100, gp: Math.round(gp * 100) / 100, gp_pct: Math.round(gpPct * 100) / 100, balance_qty: balQty, balance_val: balVal, from_opening: fromOpening };
         }).filter(item => {
-            if (item.purch_qty === 0 && item.purch_val === 0 && item.sales_qty === 0 && item.sales_val === 0 && item.cn_qty === 0 && item.cn_val === 0 && item.gp === 0 && item.balance_qty === 0 && item.balance_val === 0) return false;
+            if (hasPeriod && item.balance_qty > 0) return true;
+            let hasTxn = item.purch_qty !== 0 || item.sales_qty !== 0 || item.cn_qty !== 0 || item.purch_val !== 0 || item.sales_val !== 0 || item.cn_val !== 0;
+            if (!hasTxn) return false;
             if ((main === 'Accessories' || main === 'Welcome Kit Sales') && item.sales_val === 0 && item.cn_val === 0 && item.sales_qty === 0 && item.cn_qty === 0) return false;
             return true;
         });
@@ -2746,13 +3071,13 @@ app.get('/api/items/party-detail', async (req, res) => {
                 "WITH voucher_acc AS (" +
                 "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                 "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                "  WHERE l.name='Accessories Sales' AND v.voucher_type IN ('Sales','Credit Note') AND v.date>=? AND v.date<=?" +
+                "  WHERE l.name='Accessories Sales' AND v.voucher_type IN ('Sales','Sales Gear','Credit Note') AND v.date>=? AND v.date<=?" +
                 "  GROUP BY v.guid" +
                 "), voucher_inv_acc AS (" +
                 "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
                 "  FROM trn_voucher v JOIN trn_inventory i ON i.guid=v.guid" +
                 "  JOIN mst_stock_item si ON si.name=i.item" +
-                "  WHERE v.voucher_type IN ('Sales','Credit Note')" +
+                "  WHERE v.voucher_type IN ('Sales','Sales Gear','Credit Note')" +
                 "  AND (si.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR si.parent='Accessories')" +
                 "  AND v.date>=? AND v.date<=?" +
                 "  GROUP BY v.guid" +
@@ -2819,7 +3144,7 @@ app.get('/api/income-statement', async (req, res) => {
     try {
         let { from, to, group, trend } = req.query;
         let q = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let dateWhere = '';
         if (from || to) {
             let now = new Date();
@@ -2883,7 +3208,7 @@ app.get('/api/income-statement', async (req, res) => {
 
 async function computePL(f, t, periodFrom, baseOpening) {
     let qq = quote;
-    let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+    let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
     let dateWhere = "v.date>=" + qq(f) + " AND v.date<=" + qq(t);
 
     let salesRes = await query("SELECT ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales') AND " + dateWhere);
@@ -2984,9 +3309,109 @@ app.get('/api/pl-monthwise', async (req, res) => {
             cur.setMonth(cur.getMonth() + 1);
         }
 
+        let qq = quote;
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
+        let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
+        let dateWhere = "v.date>=" + qq(f) + " AND v.date<=" + qq(t);
+
+        let [salesRes, diRes, iiRes, purchRes, ieRes, deprRes, intRes, upRes] = await Promise.all([
+            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales') AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
+            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Direct Incomes' AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
+            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Indirect Incomes' AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
+            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Purchase Accounts' AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
+            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent IN (" + indParents + ") AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
+            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent IN (" + indParents + ") AND (a.ledger LIKE '%Depreciation%' OR a.ledger LIKE '%Depr%' OR a.ledger LIKE '%depreciation%') AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
+            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND (l.parent='Finance Cost' OR l.parent IN (" + indParents + ")) AND (a.ledger LIKE '%Interest%' OR a.ledger LIKE '%interest%' OR a.ledger LIKE '%Interst%' OR a.ledger LIKE '%interst%' OR a.ledger LIKE '%Int %') AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
+            query("SELECT DATE_FORMAT(month_date,'%Y-%m') mo, opening_value, closing_value FROM uploaded_stock WHERE month_date>=" + qq(f) + " AND month_date<=" + qq(t))
+        ]);
+
+        let moMap = (res) => { let m = {}; (res.data || []).forEach(r => { m[r.mo] = +r.val; }); return m; };
+        let salesM = moMap(salesRes), diM = moMap(diRes), iiM = moMap(iiRes), purM = moMap(purchRes);
+        let ieM = moMap(ieRes), depM = moMap(deprRes), intM = moMap(intRes);
+        let upMap = {};
+        (upRes.data || []).forEach(r => { upMap[r.mo] = { o: +r.opening_value, c: +r.closing_value }; });
+
+        let p = await getPool();
+        let [txns] = await p.query(
+            "SELECT i.item, v.date, v.voucher_type, i.quantity, i.rate, i.amount " +
+            "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
+            "JOIN mst_stock_item s ON i.item=s.name " +
+            "LEFT JOIN mst_stock_group sg ON s.parent = sg.name " +
+            "WHERE v.date>=? AND v.date<=? " +
+            "AND (sg.parent IN ('Accessories','Vehicles') OR sg.name IN ('Accessories','Vehicles') OR COALESCE(s.parent,'')='') " +
+            "ORDER BY i.item, v.date, v.guid", [periodFrom, t]);
+        let grouped = {};
+        for (let tx of txns) { if (!grouped[tx.item]) grouped[tx.item] = []; grouped[tx.item].push(tx); }
+
+        let boundaries = months.map(m => m.end);
+        let stockSnapshots = {};
+        for (let b of boundaries) stockSnapshots[b] = 0;
+        for (let [name, list] of Object.entries(grouped)) {
+            let rQty = 0, rVal = 0, lastRate = 0;
+            let bi = 0;
+            for (let tx of list) {
+                while (bi < boundaries.length && tx.date > new Date(boundaries[bi])) {
+                    let val = rQty > 0 ? rVal : (rQty < 0 && lastRate > 0 ? rQty * lastRate : 0);
+                    stockSnapshots[boundaries[bi]] += Math.round(val * 100) / 100;
+                    bi++;
+                }
+                let q = +tx.quantity, a = +tx.amount;
+                if (q > 0) {
+                    if (tx.voucher_type === 'Credit Note') {
+                        if (rQty > 0) { let waRate = rVal / rQty; rQty += q; rVal += q * waRate; }
+                        else if (rQty < 0) { let fill = Math.min(q, -rQty); rQty += fill; q -= fill; if (q > 0) rQty += q; }
+                        else { rQty += q; }
+                    } else {
+                        lastRate = Math.abs(a) / q;
+                        if (rQty < 0) { let fill = Math.min(q, -rQty); rQty += fill; q -= fill; if (q > 0) { let rate = Math.abs(a) / (+tx.quantity); rQty += q; rVal += q * rate; } }
+                        else { rQty += q; rVal += Math.abs(a); }
+                    }
+                } else if (q < 0) {
+                    if (rQty > 0) { let rate = rVal / rQty; let consume = Math.min(Math.abs(q), rQty); rQty -= consume; rVal -= consume * rate; q += consume; }
+                    if (q < 0) rQty += q;
+                }
+            }
+            for (let bi2 = bi; bi2 < boundaries.length; bi2++) {
+                let val = rQty > 0 ? rVal : (rQty < 0 && lastRate > 0 ? rQty * lastRate : 0);
+                stockSnapshots[boundaries[bi2]] += Math.round(val * 100) / 100;
+            }
+        }
+
         let data = [];
-        for (let m of months) {
-            data.push(await computePL(m.start, m.end, periodFrom, baseOpening));
+        let prevClose = 0;
+        let cumPbt = 0, cumTax = 0;
+        for (let i = 0; i < months.length; i++) {
+            let mo = months[i].start.slice(0, 7);
+            let sales = +(salesM[mo] || 0), directIncome = +(diM[mo] || 0), indirectIncome = +(iiM[mo] || 0);
+            let purchases = +(purM[mo] || 0), indirectExpenses = +(ieM[mo] || 0);
+            let depreciation = +(depM[mo] || 0), interest = +(intM[mo] || 0);
+            let uploadedOpen = upMap[mo] ? upMap[mo].o : null, uploadedClose = upMap[mo] ? upMap[mo].c : null;
+            let stockAtBoundary = stockSnapshots[months[i].end] || 0;
+            let openingStock = uploadedOpen !== null ? uploadedOpen : Math.round((baseOpening + prevClose) * 1000) / 1000;
+            let closingStock = uploadedClose !== null ? uploadedClose : Math.round((baseOpening + stockAtBoundary) * 1000) / 1000;
+            prevClose = stockAtBoundary;
+            let directExpenses = 0;
+            let operatingExpenses = Math.round((indirectExpenses - depreciation - interest) * 1000) / 1000;
+            let grossProfit = Math.round((sales + directIncome + closingStock - openingStock - purchases - directExpenses) * 1000) / 1000;
+            let ebitda = Math.round((grossProfit - operatingExpenses) * 1000) / 1000;
+            let ebit = Math.round((ebitda - depreciation - interest) * 1000) / 1000;
+            let pbt = Math.round((ebit + indirectIncome) * 1000) / 1000;
+            cumPbt += pbt;
+            let taxRate = 0.315;
+            let tax = cumPbt > 0 ? Math.round((cumPbt * taxRate - cumTax) * 1000) / 1000 : 0;
+            if (tax < 0) tax = 0;
+            cumTax += tax;
+            let pat = Math.round((pbt - tax) * 1000) / 1000;
+            let netProfit = Math.round((grossProfit - indirectExpenses) * 1000) / 1000;
+            data.push({
+                sales, direct_income: directIncome, indirect_income: indirectIncome, purchases,
+                opening_stock: openingStock, closing_stock: -closingStock,
+                direct_expenses: directExpenses, indirect_expenses: indirectExpenses,
+                operating_expenses: operatingExpenses, depreciation, interest,
+                gross_profit: grossProfit, ebitda, ebit,
+                net_profit: netProfit, pbt, tax, pat,
+                uploaded_opening: uploadedOpen, uploaded_closing: uploadedClose
+            });
         }
         res.json({ months: months.map(m => m.start), labels, data });
     } catch (e) { res.json({ error: e.message }); }
@@ -3003,7 +3428,7 @@ app.get('/api/direct-income-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Direct Incomes' AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
@@ -3041,7 +3466,7 @@ app.get('/api/other-income-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN ('Direct Incomes','Indirect Incomes') AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
@@ -3079,7 +3504,7 @@ app.get('/api/direct-expenses-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let r = await query("SELECT a.ledger, l.parent, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Direct Expenses' AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, l.parent, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
@@ -3118,7 +3543,7 @@ app.get('/api/indirect-expenses-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
         let r = await query("SELECT a.ledger, l.parent, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (" + indParents + ") AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, l.parent, month ORDER BY a.ledger, month");
         let months = [], labels = [];
@@ -3161,7 +3586,7 @@ app.get('/api/indirect-income-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Indirect Incomes' AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
@@ -3199,7 +3624,7 @@ app.get('/api/depreciation-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (" + indParents + ") AND (a.ledger LIKE '%Depreciation%' OR a.ledger LIKE '%Depr%' OR a.ledger LIKE '%depreciation%') AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
@@ -3238,7 +3663,7 @@ app.get('/api/finance-cost-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (l.parent='Finance Cost' OR l.parent IN (" + indParents + ")) AND (a.ledger LIKE '%Interest%' OR a.ledger LIKE '%interest%' OR a.ledger LIKE '%Interst%' OR a.ledger LIKE '%interst%' OR a.ledger LIKE '%Int %') AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
@@ -3277,7 +3702,7 @@ app.get('/api/sales-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales') AND (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
@@ -3315,7 +3740,7 @@ app.get('/api/purchases-monthwise', async (req, res) => {
         let f = from || periodFrom;
         let t = to || defTo;
         let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Purchase Accounts' AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
@@ -3466,6 +3891,55 @@ app.delete('/api/stock/uploaded', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// === Booking Upload API ===
+app.post('/api/bookings/upload', async (req, res) => {
+    try {
+        let { rows, headers, filename } = req.body;
+        if (!rows || !rows.length) return res.status(400).json({ error: 'No data rows' });
+        let p = await getPool();
+        if (!p) return res.status(500).json({ error: 'No database' });
+        await p.query(`CREATE TABLE IF NOT EXISTS uploaded_bookings (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            row_index INT NOT NULL,
+            headers_json JSON,
+            row_data JSON,
+            filename VARCHAR(255),
+            uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_booking_row (row_index)
+        )`);
+        await p.query("DELETE FROM uploaded_bookings");
+        let hdrJson = JSON.stringify(headers || []);
+        for (let i = 0; i < rows.length; i++) {
+            await p.query(
+                "INSERT INTO uploaded_bookings (row_index, headers_json, row_data, filename) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE row_data=VALUES(row_data), filename=VALUES(filename)",
+                [i, hdrJson, JSON.stringify(rows[i]), filename || '']
+            );
+        }
+        res.json({ success: true, count: rows.length });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/bookings/uploaded', async (req, res) => {
+    try {
+        let p = await getPool(); if (!p) return res.json({ rows: [], headers: [], filename: '', total: 0 });
+        let tables = await p.query("SHOW TABLES LIKE 'uploaded_bookings'");
+        if (!tables[0].length) return res.json({ rows: [], headers: [], filename: '', total: 0 });
+        let [r] = await p.query("SELECT row_index, row_data, filename FROM uploaded_bookings ORDER BY row_index LIMIT 500");
+        let [cnt] = await p.query("SELECT COUNT(*) total FROM uploaded_bookings");
+        let hdrKeys = r.length > 0 ? Object.keys(typeof r[0].row_data === 'string' ? JSON.parse(r[0].row_data) : r[0].row_data) : [];
+        let parsed = r.map(row => typeof row.row_data === 'string' ? JSON.parse(row.row_data) : row.row_data);
+        res.json({ rows: parsed, total: cnt[0]?.total || 0, headers: hdrKeys, filename: r[0]?.filename || '' });
+    } catch (e) { res.json({ error: e.message, rows: [] }); }
+});
+
+app.delete('/api/bookings/uploaded', async (req, res) => {
+    try {
+        let p = await getPool(); if (!p) return res.json({ error: 'No database' });
+        await p.query("DROP TABLE IF EXISTS uploaded_bookings");
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── Bike Catalogue ──────────────────────────────────────────
 
 const imagePrefixToModel = {
@@ -3559,16 +4033,17 @@ app.get('/api/sales/vehicles', async (req, res) => {
         let q = quote;
         let salesTypes = "'Sales','Sales Gear'";
         let [rows] = await p.query(
-            "SELECT i.item, " +
+            "SELECT i.item, s.parent AS model_group, " +
             "COALESCE(SUM(CASE WHEN v.voucher_type IN (" + salesTypes + ") THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty, " +
             "COALESCE(SUM(CASE WHEN v.voucher_type IN (" + salesTypes + ") THEN ABS(i.amount) ELSE 0 END),0) AS sales_val " +
             "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
             "JOIN mst_stock_item s ON s.name=i.item " +
             "WHERE v.date>=" + q(pf) + " AND v.date<=" + q(t) + " " +
             "AND (s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Vehicles') OR s.parent='Vehicles') " +
-            "GROUP BY i.item HAVING sales_val > 0 ORDER BY sales_val DESC");
+            "GROUP BY i.item, s.parent HAVING sales_val > 0 ORDER BY sales_val DESC");
         let vehicles = rows.map(r => ({
             name: r.item,
+            group: r.model_group || 'Unknown',
             sales_qty: Math.round((+r.sales_qty || 0) * 100) / 100,
             sales_val: Math.round((+r.sales_val || 0) * 100) / 100
         }));
@@ -3772,8 +4247,8 @@ app.get('/api/sales/overall-trend', async (req, res) => {
         // Purchases + Sales monthly for profit ratio
         let [prrows] = await p.query(
             "SELECT DATE_FORMAT(v.date, '%Y-%m') month, " +
-            "ROUND(COALESCE(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%GST%' THEN a.amount ELSE 0 END),0),2) sales, " +
-            "ROUND(COALESCE(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%GST%' THEN -a.amount ELSE 0 END),0),2) purchases " +
+            "ROUND(COALESCE(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN a.amount ELSE 0 END),0),2) sales, " +
+            "ROUND(COALESCE(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END),0),2) purchases " +
             "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid " +
             "LEFT JOIN mst_ledger l ON a.ledger=l.name " +
             "WHERE v.date>=? AND v.date<=? " +
@@ -3798,6 +4273,57 @@ app.get('/api/sales/overall-trend', async (req, res) => {
 
         res.json({ labels, vehicles, accessories, spares, welcome_kit, profit });
     } catch (err) { console.error('Overall trend error:', err.stack); res.status(500).json({ error: err.message }); }
+});
+
+// ── Sales YOY + MOM Trend ────────────────────────────────
+app.get('/api/sales/yoy-mom', async (req, res) => {
+    try {
+        let p = await getPool(); if (!p) return res.json({ months: [], years: {}, mom: {} });
+        let { from, to } = req.query;
+        let dateClause = '';
+        if (from && to) dateClause = " AND v.date >= " + quote(from) + " AND v.date <= " + quote(to);
+
+        let [rows] = await p.query(`
+            SELECT YEAR(v.date) yr, MONTH(v.date) mo,
+                   ROUND(SUM(CASE WHEN a.ledger = 'Motorcycle Sales' THEN a.amount ELSE 0 END),2) vehicles
+            FROM trn_voucher v
+            JOIN trn_accounting a ON a.guid=v.guid
+            WHERE v.voucher_type IN ('Sales','Sales Gear','Credit Note') ${dateClause}
+            GROUP BY yr, mo ORDER BY yr, mo
+        `);
+
+        let monNames = ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
+        let years = {};
+        let allMonths = [];
+        for (let r of rows) {
+            let y = r.yr, m = r.mo;
+            let total = +r.vehicles || 0;
+            if (!years[y]) years[y] = {};
+            years[y][m] = total;
+            let label = monNames[m-1];
+            if (!allMonths.includes(label)) allMonths.push(label);
+        }
+
+        let sortedYears = Object.keys(years).sort();
+
+        let series = [];
+        for (let r of rows) {
+            series.push({ yr: r.yr, mo: r.mo, total: +r.vehicles || 0 });
+        }
+        series.sort((a, b) => a.yr === b.yr ? a.mo - b.mo : a.yr - b.yr);
+
+        let mom = {};
+        let latestYear = sortedYears.length ? +sortedYears[sortedYears.length - 1] : null;
+        let prev = null;
+        for (let s of series) {
+            if (s.yr === latestYear) {
+                mom[s.mo] = (s.total > 0 && prev !== null && prev > 0) ? Math.round(((s.total - prev) / prev) * 10000) / 100 : null;
+            }
+            if (s.total > 0) prev = s.total;
+        }
+
+        res.json({ months: allMonths, years, mom, sortedYears });
+    } catch (err) { console.error('YOY MOM error:', err.stack); res.status(500).json({ error: err.message }); }
 });
 
 // ── Bike Name Mapping ───────────────────────────────────────
@@ -4071,7 +4597,7 @@ app.get('/api/budget/groups', async (req, res) => {
         let { start: prevStart, end: prevEnd } = getFYStartEnd(prevFY);
         let p = await getPool(); if (!p) return res.json({ groups: [] });
         let q = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let groups = [];
         for (let [groupName, growth] of Object.entries(BUDGET_GROUPS)) {
             let grpWhere = "l.parent = " + q(groupName);
@@ -4105,7 +4631,7 @@ app.post('/api/budget/generate', async (req, res) => {
         let { start: prevStart, end: prevEnd } = getFYStartEnd(prevFY);
         let p = await getPool(); if (!p) return res.status(500).json({ error: 'No database' });
         let q = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
 
         // Delete existing budget for this financial year
         await p.query("DELETE bm FROM budget_monthly bm JOIN budget_master b ON b.id = bm.budget_id WHERE b.financial_year = ?", [fy]);
@@ -4171,7 +4697,7 @@ app.get('/api/budget/data', async (req, res) => {
         let { start: fyStart, end: fyEnd } = getFYStartEnd(fy);
         let p = await getPool(); if (!p) return res.json({ groups: [], kpis: {} });
         let q = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND a.ledger NOT LIKE '%GST%'";
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
 
         let [masters] = await p.query("SELECT b.*, COALESCE((SELECT SUM(bm.budget_amount) FROM budget_monthly bm WHERE bm.budget_id = b.id), 0) as monthly_total FROM budget_master b WHERE b.financial_year = ? ORDER BY b.group_name, b.ledger_name", [fy]);
 
@@ -4730,116 +5256,453 @@ app.delete('/api/workshop/stock/uploaded', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ═══════════════ REPORT EXPORT DATA ═══════════════
-app.get('/api/report/export-data', async (req, res) => {
+app.get('/api/booking-analysis', async (req, res) => {
     try {
-        let p = await getPool(); if (!p) return res.json({ error: 'No database' });
-        let [cfgRows] = await p.query("SELECT value FROM config WHERE name='Period From'");
-        let periodFrom = cfgRows[0]?.value || '2025-04-01';
-        let now = new Date();
-        let fullTo = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
-        let pages = (req.query.pages || 'dashboard,profitability,sales,expenses,pl,workshop,review').split(',');
-        let serverUrl = req.protocol + '://' + req.get('host');
-        let months = [];
-        let sy = +periodFrom.split('-')[0], sm = +periodFrom.split('-')[1];
-        let ey = now.getFullYear(), em = now.getMonth()+1;
-        while (sy < ey || (sy===ey && sm<=em)) {
-            months.push(sy + '-' + String(sm).padStart(2,'0'));
-            sm++; if (sm>12){sm=1;sy++;}
+        const p = await getPool();
+        if (!p) return res.json({ error: 'No database' });
+        const [rows] = await p.query('SELECT id, row_index, headers_json, row_data, filename, uploaded_at FROM uploaded_bookings ORDER BY id');
+        if (!rows || rows.length === 0) return res.json({ error: 'No booking data found' });
+
+        const parseJSON = (v) => { if (!v) return {}; try { return typeof v === 'string' ? JSON.parse(v) : (typeof v === 'object' ? v : {}); } catch { return {}; } };
+        const parsed = rows.map(r => ({ _id: r.id, _filename: r.filename, ...parseJSON(r.row_data) }));
+        const headers = parsed.length > 0 ? Object.keys(parsed[0]).filter(k => !k.startsWith('_')) : [];
+        const lastRow = parseJSON(rows[rows.length - 1].headers_json);
+        const colNames = (Array.isArray(lastRow) ? lastRow : headers).filter(k => !k.startsWith('_'));
+
+        function excelSerialToDate(serial) {
+            if (typeof serial !== 'number' || serial < 1) return null;
+            let d = new Date((serial - 25569) * 86400000);
+            return isNaN(d.getTime()) ? null : d;
         }
-        let data = { periodFrom, fullTo, months, pages, serverUrl };
-        if (pages.includes('dashboard')) {
-            data.dashboardMonthly = [];
-            for (let m of months) {
-                let f = m + '-01', t = m + '-' + new Date(+m.split('-')[0], +m.split('-')[1], 0).getDate();
-                let [r] = await p.query("SELECT ROUND(COALESCE(-SUM(COALESCE(opening_value,0)),0),2) os FROM mst_stock_item WHERE parent IN (SELECT name FROM mst_stock_group WHERE parent IN ('Accessories','Vehicles') OR name IN ('Accessories','Vehicles')) OR COALESCE(parent,'')=''").catch(()=>[[]]);
-                let dash = {};
-                try { dash = await (await fetch('http://localhost:3001/api/dashboard?from=' + f + '&to=' + t)).json(); } catch(e) {}
-                let trend = [];
-                try { trend = (await (await fetch('http://localhost:3001/api/monthly-trend?from=' + f + '&to=' + t)).json()).data || []; } catch(e) {}
-                data.dashboardMonthly.push({ month: m, ...dash, trend });
+        function parseBookingDate(v) {
+            if (v === null || v === undefined) return null;
+            if (typeof v === 'number') return excelSerialToDate(v);
+            let s = String(v).trim();
+            if (!s || s === '0' || s.includes('1900')) return null;
+            let d = new Date(s);
+            return isNaN(d.getTime()) ? null : d;
+        }
+        function normStatus(v) {
+            if (!v) return '';
+            return String(v).trim().toLowerCase();
+        }
+        function normPhone(v) {
+            if (!v) return '';
+            let s = String(v).replace(/[\s\-()]/g, '').replace(/^0+/, '');
+            if (s.length > 10 && s.startsWith('91')) s = s.slice(2);
+            return s.toLowerCase();
+        }
+        function normEmail(v) {
+            if (!v) return '';
+            return String(v).trim().toLowerCase();
+        }
+        function formatDate(d) { if (!d) return null; return d.toISOString().slice(0, 10); }
+        function median(arr) {
+            if (arr.length === 0) return 0;
+            const s = [...arr].sort((a, b) => a - b);
+            const m = Math.floor(s.length / 2);
+            return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+        }
+        function percentile(arr, p) {
+            if (arr.length === 0) return 0;
+            const s = [...arr].sort((a, b) => a - b);
+            const idx = (p / 100) * (s.length - 1);
+            const lo = Math.floor(idx), hi = Math.ceil(idx);
+            return lo === hi ? s[lo] : s[lo] + (s[hi] - s[lo]) * (idx - lo);
+        }
+
+        // Date range
+        let allDates = [];
+        const dateFields = ['BookingDate', 'BookingStatusDate', 'EnquiryDate', 'DeliveryDate', 'invoicedDate', 'CancellationDate'];
+        parsed.forEach(r => { dateFields.forEach(f => { const d = parseBookingDate(r[f]); if (d) allDates.push(d); }); });
+        allDates.sort((a, b) => a - b);
+        const meta = {
+            filename: rows[0].filename || '',
+            totalRows: rows.length,
+            totalColumns: colNames.length,
+            headers: colNames,
+            dateRange: { min: allDates.length ? formatDate(allDates[0]) : null, max: allDates.length ? formatDate(allDates[allDates.length - 1]) : null }
+        };
+
+        // Column types & missing
+        const columnTypes = {};
+        const emptyColumns = [];
+        const missingCounts = {};
+        colNames.forEach(col => {
+            let nums = 0, dates = 0, texts = 0, ids = 0, empty = 0;
+            const vals = parsed.map(r => r[col]);
+            vals.forEach(v => {
+                if (v === null || v === undefined || String(v).trim() === '') { empty++; return; }
+                if (/booking.*number|enquiry.*number|invoice|postal|sap|ins/i.test(col)) { ids++; return; }
+                const s = String(v).trim();
+                if (!isNaN(Number(s)) && s !== '') nums++;
+                else if (parseBookingDate(v)) dates++;
+                else texts++;
+            });
+            const nonEmpty = parsed.length - empty;
+            const pct = Math.round((empty / parsed.length) * 100);
+            missingCounts[col] = { empty, pct, nonEmpty };
+            if (nonEmpty === 0) { emptyColumns.push(col); columnTypes[col] = 'text'; }
+            else if (dates > nums && dates > texts) columnTypes[col] = 'date';
+            else if (nums > dates && nums > texts) columnTypes[col] = 'number';
+            else if (ids > nums && ids > texts) columnTypes[col] = 'id';
+            else columnTypes[col] = 'text';
+        });
+
+        const highMissingFields = Object.entries(missingCounts)
+            .filter(([, v]) => v.pct > 50)
+            .map(([k, v]) => ({ field: k, pct: v.pct, empty: v.empty }))
+            .sort((a, b) => b.pct - a.pct);
+
+        // Quality issues
+        const issues = [];
+        highMissingFields.forEach(f => {
+            issues.push({ field: f.field, type: 'missing_data', message: `${f.pct}% empty`, severity: f.pct > 80 ? 'high' : 'medium', count: f.empty, pct: f.pct });
+        });
+        // Date placeholders
+        let placeholderDates = 0;
+        parsed.forEach(r => { dateFields.forEach(f => { if (r[f] && String(r[f]).includes('1900')) placeholderDates++; }); });
+        if (placeholderDates > 0) issues.push({ field: 'date_fields', type: 'placeholder', message: '1900-01-01 placeholder dates found', severity: 'low', count: placeholderDates, pct: Math.round((placeholderDates / parsed.length) * 100) });
+
+        // Duplicates
+        const phoneMap = {}, emailMap = {}, customerMap = {}, bookingMap = {};
+        parsed.forEach(r => {
+            const phone = normPhone(r.PhoneNo);
+            const email = normEmail(r.Bookingmail) || normEmail(r.Enquirymail);
+            const cust = String(r.CustomerName || '').trim().toLowerCase();
+            const bk = String(r['Booking Number'] || '').trim();
+            if (phone) phoneMap[phone] = (phoneMap[phone] || 0) + 1;
+            if (email) emailMap[email] = (emailMap[email] || 0) + 1;
+            if (cust) customerMap[cust] = (customerMap[cust] || 0) + 1;
+            if (bk) bookingMap[bk] = (bookingMap[bk] || 0) + 1;
+        });
+        const countRepeats = (m) => Object.values(m).filter(v => v > 1).reduce((s, v) => s + v - 1, 0);
+        const duplicates = {
+            byBooking: countRepeats(bookingMap), byPhone: countRepeats(phoneMap),
+            byEmail: countRepeats(emailMap), byCustomer: countRepeats(customerMap)
+        };
+
+        const qualityScore = Math.max(0, Math.min(100, 100 - highMissingFields.length * 3 - (placeholderDates > 0 ? 5 : 0) - Math.round(duplicates.byBooking / parsed.length * 10)));
+
+        // Status analysis
+        const statusCounts = {};
+        parsed.forEach(r => { const s = normStatus(r.Status); if (s) statusCounts[s] = (statusCounts[s] || 0) + 1; });
+        const statuses = Object.entries(statusCounts).map(([k, v]) => ({ status: k, count: v, pct: Math.round((v / parsed.length) * 100) })).sort((a, b) => b.count - a.count);
+        const funnel = { booking: parsed.length, invoiced: statusCounts['invoiced'] || 0, delivered: statusCounts['delivered'] || 0 };
+        const cancelledCount = statusCounts['cancelled'] || 0;
+        const deliveredCount = statusCounts['delivered'] || 0;
+        const openStatuses = ['open', 'open-inactive', 'open-onorder', 'open-postponed', ''];
+        const openCount = Object.entries(statusCounts).filter(([k]) => openStatuses.includes(k)).reduce((s, [, v]) => s + v, 0);
+        const invoicedCount = statusCounts['invoiced'] || 0;
+        const pendingCount = parsed.length - deliveredCount - cancelledCount;
+
+        // Booking to delivery days
+        let deliveryDays = [];
+        parsed.forEach(r => {
+            if (normStatus(r.Status) !== 'delivered') return;
+            const bd = parseBookingDate(r.BookingDate);
+            const dd = parseBookingDate(r.DeliveryDate);
+            if (bd && dd && dd > bd) deliveryDays.push(Math.round((dd - bd) / 86400000));
+        });
+        const avgDeliveryDays = deliveryDays.length ? Math.round(deliveryDays.reduce((s, v) => s + v, 0) / deliveryDays.length) : 0;
+        const medDeliveryDays = deliveryDays.length ? Math.round(median(deliveryDays)) : 0;
+        const stuck180plus = deliveryDays.filter(d => d >= 180).length;
+
+        // Monthly trend
+        const monthMap = {};
+        parsed.forEach(r => {
+            const d = parseBookingDate(r.BookingDate);
+            if (!d) return;
+            const key = d.toISOString().slice(0, 7);
+            if (!monthMap[key]) monthMap[key] = { count: 0, delivered: 0, cancelled: 0 };
+            monthMap[key].count++;
+            const s = normStatus(r.Status);
+            if (s === 'delivered') monthMap[key].delivered++;
+            if (s === 'cancelled') monthMap[key].cancelled++;
+        });
+        const today = new Date();
+        const currentMonth = today.toISOString().slice(0, 7);
+        let prevCount = 0;
+        const months = Object.entries(monthMap).sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => {
+            const isPartial = k === currentMonth;
+            const momGrowth = prevCount > 0 ? Math.round(((v.count - prevCount) / prevCount) * 100) : 0;
+            prevCount = v.count;
+            return { month: k, label: k, count: v.count, delivered: v.delivered, cancelled: v.cancelled, momGrowth, isPartial };
+        });
+        const highestMonth = months.reduce((a, b) => a.count > b.count ? a : b, { month: '', count: 0 });
+        const lowestMonth = months.reduce((a, b) => a.count < b.count ? a : b, { month: '', count: Infinity });
+        // 3-month moving average
+        const movingAvg = months.map((m, i) => {
+            if (i < 2) return null;
+            return { month: m.month, avg: Math.round((months[i].count + months[i - 1].count + months[i - 2].count) / 3) };
+        }).filter(Boolean);
+        const recent3 = months.slice(-3).map(m => m.count);
+        const earlier3 = months.slice(-6, -3).map(m => m.count);
+        const recentAvg = recent3.length ? recent3.reduce((s, v) => s + v, 0) / recent3.length : 0;
+        const earlierAvg = earlier3.length ? earlier3.reduce((s, v) => s + v, 0) / earlier3.length : recentAvg;
+        const trendDirection = recentAvg > earlierAvg * 1.1 ? 'up' : recentAvg < earlierAvg * 0.9 ? 'down' : 'stable';
+
+        // Model analysis
+        const familyMap = {}, modelMap = {};
+        parsed.forEach(r => {
+            const fam = String(r.Family || '').trim();
+            const mod = String(r['Model Name'] || '').trim();
+            if (fam) {
+                if (!familyMap[fam]) familyMap[fam] = { bookings: 0, delivered: 0, cancelled: 0, pending: 0 };
+                familyMap[fam].bookings++;
+                const s = normStatus(r.Status);
+                if (s === 'delivered') familyMap[fam].delivered++;
+                else if (s === 'cancelled') familyMap[fam].cancelled++;
+                else familyMap[fam].pending++;
             }
-            data.topItems = {};
-            try { data.topItems = await (await fetch('http://localhost:3001/api/dashboard/top-items?from=' + periodFrom + '&to=' + fullTo)).json(); } catch(e) {}
-        }
-        if (pages.includes('profitability')) {
-            data.profitabilityMonthly = {};
-            data.profitabilityFull = {};
-            for (let main of ['Vehicles','Accessories','Welcome Kit Sales']) {
-                data.profitabilityMonthly[main] = [];
-                for (let m of months) {
-                    let f = m + '-01', t = m + '-' + new Date(+m.split('-')[0], +m.split('-')[1], 0).getDate();
-                    try {
-                        let d = await (await fetch('http://localhost:3001/api/items/summary?main=' + encodeURIComponent(main) + '&from=' + f + '&to=' + t + '&limit=10000')).json();
-                        data.profitabilityMonthly[main].push({ month: m, items: d.data || [] });
-                    } catch(e) { data.profitabilityMonthly[main].push({ month: m, items: [] }); }
-                }
-                try {
-                    let d = await (await fetch('http://localhost:3001/api/items/summary?main=' + encodeURIComponent(main) + '&from=' + periodFrom + '&to=' + fullTo + '&limit=10000')).json();
-                    data.profitabilityFull[main] = d.data || [];
-                } catch(e) { data.profitabilityFull[main] = []; }
+            if (mod) {
+                if (!modelMap[mod]) modelMap[mod] = { family: fam, bookings: 0, delivered: 0, cancelled: 0, pending: 0, days: [] };
+                modelMap[mod].bookings++;
+                const s = normStatus(r.Status);
+                if (s === 'delivered') { modelMap[mod].delivered++; const bd = parseBookingDate(r.BookingDate); const dd = parseBookingDate(r.DeliveryDate); if (bd && dd && dd > bd) modelMap[mod].days.push(Math.round((dd - bd) / 86400000)); }
+                else if (s === 'cancelled') modelMap[mod].cancelled++;
+                else modelMap[mod].pending++;
             }
+        });
+        const byFamily = Object.entries(familyMap).map(([k, v]) => ({
+            family: k, ...v,
+            deliveryRate: v.bookings ? Math.round((v.delivered / v.bookings) * 100) : 0,
+            cancelRate: v.bookings ? Math.round((v.cancelled / v.bookings) * 100) : 0
+        })).sort((a, b) => b.bookings - a.bookings);
+        const topModels = Object.entries(modelMap).map(([k, v]) => ({
+            model: k, family: v.family, bookings: v.bookings, delivered: v.delivered, cancelled: v.cancelled, pending: v.pending,
+            deliveryRate: v.bookings ? Math.round((v.delivered / v.bookings) * 100) : 0,
+            cancelRate: v.bookings ? Math.round((v.cancelled / v.bookings) * 100) : 0,
+            avgDeliveryDays: v.days.length ? Math.round(v.days.reduce((s, d) => s + d, 0) / v.days.length) : 0
+        })).sort((a, b) => b.bookings - a.bookings);
+
+        // Customer analysis
+        const custMap = {};
+        parsed.forEach(r => {
+            const name = String(r.CustomerName || '').trim();
+            const phone = normPhone(r.PhoneNo);
+            const email = normEmail(r.Bookingmail) || normEmail(r.Enquirymail);
+            if (!name && !phone) return;
+            const key = phone || email || name.toLowerCase();
+            if (!custMap[key]) custMap[key] = { name: name || 'Unknown', phone: r.PhoneNo || '', models: new Set() };
+            custMap[key].models.add(String(r['Model Name'] || '').trim());
+            if (name && custMap[key].name === 'Unknown') custMap[key].name = name;
+        });
+        const customerDedup = {};
+        parsed.forEach(r => {
+            const phone = normPhone(r.PhoneNo);
+            const email = normEmail(r.Bookingmail);
+            const key = phone || email || String(r.CustomerName || '').trim().toLowerCase();
+            if (!key) return;
+            customerDedup[key] = (customerDedup[key] || 0) + 1;
+        });
+        const uniqueCustomers = Object.keys(custMap).length;
+        const repeatCustomers = Object.values(customerDedup).filter(v => v > 1).length;
+        const repeatRate = uniqueCustomers ? Math.round((repeatCustomers / uniqueCustomers) * 100) : 0;
+        const topCustomers = Object.values(custMap).sort((a, b) => b.models.size - a.models.size || 0).slice(0, 20)
+            .map(c => ({ name: c.name, phone: c.phone || '', bookings: (customerDedup[normPhone(c.phone) || String(c.name).toLowerCase()] || 1), models: Array.from(c.models).filter(Boolean).slice(0, 5) }));
+
+        // Enquiry analysis
+        const sourceMap = {};
+        parsed.forEach(r => {
+            const src = String(r.PrimaryEnquirySource || '').trim() || 'Unknown';
+            if (!sourceMap[src]) sourceMap[src] = { bookings: 0, delivered: 0, cancelled: 0, pending: 0 };
+            sourceMap[src].bookings++;
+            const s = normStatus(r.Status);
+            if (s === 'delivered') sourceMap[src].delivered++;
+            else if (s === 'cancelled') sourceMap[src].cancelled++;
+            else sourceMap[src].pending++;
+        });
+        const unknownCount = sourceMap['Unknown'] ? sourceMap['Unknown'].bookings : 0;
+        const sources = Object.entries(sourceMap).map(([k, v]) => ({
+            source: k, ...v, pct: Math.round((v.bookings / parsed.length) * 100)
+        })).sort((a, b) => b.bookings - a.bookings);
+
+        // Monthly summary: last month & current month, per-model status breakdown
+        const monthNow = new Date();
+        const currentYM = monthNow.getFullYear() + '-' + String(monthNow.getMonth() + 1).padStart(2, '0');
+        const lastDate = new Date(monthNow.getFullYear(), monthNow.getMonth(), 0);
+        const lastYM = lastDate.getFullYear() + '-' + String(lastDate.getMonth() + 1).padStart(2, '0');
+        const allMonthKeys = new Set();
+        parsed.forEach(r => { const bd = parseBookingDate(r.BookingDate); if (bd) allMonthKeys.add(bd.toISOString().slice(0, 7)); });
+        const sortedMonths = [...allMonthKeys].sort();
+        function buildMonthSummary(ym) {
+            const models = {};
+            let totalDelivered = 0, totalCancelled = 0, totalPending = 0, totalBookings = 0;
+            parsed.forEach(r => {
+                const bd = parseBookingDate(r.BookingDate);
+                if (!bd) return;
+                const mk = bd.toISOString().slice(0, 7);
+                if (mk !== ym) return;
+                const model = String(r['Model Name'] || '').trim() || 'Unknown';
+                const s = normStatus(r.Status);
+                if (!models[model]) models[model] = { model, delivered: 0, cancelled: 0, pending: 0, total: 0, bookings: [] };
+                models[model].total++;
+                totalBookings++;
+                if (s === 'delivered') { models[model].delivered++; totalDelivered++; }
+                else if (s === 'cancelled') { models[model].cancelled++; totalCancelled++; }
+                else { models[model].pending++; totalPending++; }
+                models[model].bookings.push({
+                    customer: String(r.CustomerName || '').trim(),
+                    phone: String(r.PhoneNo || '').trim(),
+                    status: String(r.Status || '').trim() || 'Open',
+                    bookingNumber: String(r['Booking Number'] || '').trim(),
+                    bookingDate: bd.toISOString().slice(0, 10),
+                    enquirySource: String(r.PrimaryEnquirySource || '').trim(),
+                    enquiryType: String(r.TypeOfEnquiry || '').trim(),
+                    testRide: String(r.TestRideTaken || '').trim(),
+                    financer: String(r.FinancerName || r.BookingFinancer || '').trim(),
+                    dealer: String(r.DealerName || r.Dealer || '').trim(),
+                    family: String(r.Family || '').trim(),
+                    city: String(r.City || '').trim()
+                });
+            });
+            return {
+                month: ym, totalBookings, totalDelivered, totalCancelled, totalPending,
+                models: Object.values(models).sort((a, b) => b.total - a.total)
+            };
         }
-        if (pages.includes('sales')) {
-            data.salesMonthly = [];
-            for (let m of months) {
-                let f = m + '-01', t = m + '-' + new Date(+m.split('-')[0], +m.split('-')[1], 0).getDate();
-                try {
-                    let v = await (await fetch('http://localhost:3001/api/sales/vehicles?from=' + f + '&to=' + t)).json();
-                    let o = await (await fetch('http://localhost:3001/api/sales/overall?from=' + f + '&to=' + t)).json();
-                    data.salesMonthly.push({ month: m, vehicles: v.vehicles || [], totals: v.totals || {}, overall: o });
-                } catch(e) { data.salesMonthly.push({ month: m, vehicles: [], totals: {}, overall: {} }); }
-            }
-            data.salesTrend = {};
-            try { data.salesTrend = await (await fetch('http://localhost:3001/api/sales/overall-trend?from=' + periodFrom + '&to=' + fullTo)).json(); } catch(e) {}
-        }
-        if (pages.includes('expenses')) {
-            data.expensesMonthly = [];
-            for (let m of months) {
-                let f = m + '-01', t = m + '-' + new Date(+m.split('-')[0], +m.split('-')[1], 0).getDate();
-                try {
-                    let e = await (await fetch('http://localhost:3001/api/expenses?from=' + f + '&to=' + t)).json();
-                    data.expensesMonthly.push({ month: m, ...e });
-                } catch(e) { data.expensesMonthly.push({ month: m, rows: [], total_purchases: 0, total_indirect: 0, total_expenses: 0 }); }
-            }
-        }
-        if (pages.includes('pl')) {
-            data.plMonthly = [];
-            for (let m of months) {
-                let f = m + '-01', t = m + '-' + new Date(+m.split('-')[0], +m.split('-')[1], 0).getDate();
-                try {
-                    let d = await (await fetch('http://localhost:3001/api/pl-detailed?from=' + f + '&to=' + t)).json();
-                    data.plMonthly.push({ month: m, ...d });
-                } catch(e) { data.plMonthly.push({ month: m }); }
-            }
-        }
-        if (pages.includes('workshop')) {
-            data.wsMonthly = [];
-            try {
-                let ws = await (await fetch('http://localhost:3001/api/workshop/monthly-summary')).json();
-                data.wsMonthly = ws.data || [];
-            } catch(e) {}
-            data.wsSummary = {};
-            try { data.wsSummary = await (await fetch('http://localhost:3001/api/workshop/summary')).json(); } catch(e) {}
-            data.wsTopCustomers = {};
-            try { data.wsTopCustomers = await (await fetch('http://localhost:3001/api/workshop/top-customers')).json(); } catch(e) {}
-            data.wsTopItems = {};
-            try { data.wsTopItems = await (await fetch('http://localhost:3001/api/workshop/top-items')).json(); } catch(e) {}
-        }
-        if (pages.includes('review')) {
-            data.reviewMonthly = [];
-            for (let m of months) {
-                let f = m + '-01', t = m + '-' + new Date(+m.split('-')[0], +m.split('-')[1], 0).getDate();
-                try {
-                    let g = await (await fetch('http://localhost:3001/api/gst-summary?from=' + f + '&to=' + t)).json();
-                    data.reviewMonthly.push({ month: m, gst: g });
-                } catch(e) { data.reviewMonthly.push({ month: m, gst: { data: [], totals: {} } }); }
-            }
-            data.auditHoles = {};
-            try { data.auditHoles = await (await fetch('http://localhost:3001/api/audit-holes')).json(); } catch(e) {}
-        }
-        res.json(data);
-    } catch (err) { console.error('Report export error:', err.stack); res.status(500).json({ error: err.message }); }
+        const allMonths = sortedMonths.map(m => buildMonthSummary(m));
+        const monthSummary = {
+            lastMonth: buildMonthSummary(lastYM),
+            currentMonth: buildMonthSummary(currentYM),
+            allMonths,
+            monthList: sortedMonths
+        };
+
+        // Booking Ageing Analysis
+        const analysisDate = allDates.length ? allDates[allDates.length - 1] : new Date();
+        const ageingBuckets = [
+            { label: '0-30 Days', min: 0, max: 30, risk: 'normal', color: '#16A34A' },
+            { label: '31-60 Days', min: 31, max: 60, risk: 'monitor', color: '#16A34A' },
+            { label: '61-90 Days', min: 61, max: 90, risk: 'attention', color: '#EAB308' },
+            { label: '91-120 Days', min: 91, max: 120, risk: 'high', color: '#F97316' },
+            { label: '121-180 Days', min: 121, max: 180, risk: 'critical', color: '#DC2626' },
+            { label: '180+ Days', min: 181, max: Infinity, risk: 'extreme', color: '#DC2626' }
+        ];
+        const activeStatuses = new Set(['open', 'open-inactive', 'open-onorder', 'open-postponed', 'invoiced']);
+        const detectedStatuses = new Set();
+        const ageingRows = [];
+        parsed.forEach(r => {
+            const bd = parseBookingDate(r.BookingDate);
+            if (!bd) return;
+            const ageDays = Math.floor((analysisDate - bd) / 86400000);
+            if (ageDays < 0) return;
+            const st = normStatus(r.Status);
+            detectedStatuses.add(st);
+            const isActive = activeStatuses.has(st) || (!st || (st !== 'delivered' && st !== 'cancelled'));
+            const bucket = ageingBuckets.find(b => ageDays >= b.min && ageDays <= b.max) || ageingBuckets[5];
+            ageingRows.push({
+                bookingNumber: String(r['Booking Number'] || '').trim(),
+                customer: String(r.CustomerName || '').trim(),
+                model: String(r['Model Name'] || '').trim(),
+                family: String(r.Family || '').trim(),
+                subFamily: String(r['Sub Family'] || '').trim(),
+                bookingDate: bd.toISOString().slice(0, 10),
+                ageDays,
+                status: st || 'open',
+                rawStatus: String(r.Status || '').trim(),
+                tentativeDelivery: String(r.TentativeDelDays || '').trim(),
+                deliveryDate: String(r.DeliveryDate || '').trim(),
+                salesperson: String(r.DealerName || r.Dealer || '').trim(),
+                enquirySource: String(r.PrimaryEnquirySource || '').trim(),
+                enquiryType: String(r.TypeOfEnquiry || '').trim(),
+                testRide: String(r.TestRideTaken || '').trim(),
+                financer: String(r.FinancerName || r.BookingFinancer || '').trim(),
+                state: String(r.State || '').trim(),
+                city: String(r.City || '').trim(),
+                bucket: bucket.label,
+                isActive
+            });
+        });
+        const ageingBucketData = ageingBuckets.map(b => {
+            const rows = ageingRows.filter(r => r.bucket === b.label);
+            const active = rows.filter(r => r.isActive);
+            const delivered = rows.filter(r => r.status === 'delivered');
+            const cancelled = rows.filter(r => r.status === 'cancelled');
+            return {
+                label: b.label, risk: b.risk, color: b.color,
+                total: rows.length, active: active.length, delivered: delivered.length, cancelled: cancelled.length,
+                pctTotal: ageingRows.length ? Math.round((rows.length / ageingRows.length) * 1000) / 10 : 0,
+                pctActive: 0
+            };
+        });
+        const totalActiveAgeing = ageingRows.filter(r => r.isActive).length;
+        ageingBucketData.forEach(b => { b.pctActive = totalActiveAgeing ? Math.round((b.active / totalActiveAgeing) * 1000) / 10 : 0; });
+        const activeAges = ageingRows.filter(r => r.isActive).map(r => r.ageDays).sort((a, b) => a - b);
+        const avgActiveAge = activeAges.length ? Math.round(activeAges.reduce((s, v) => s + v, 0) / activeAges.length) : 0;
+        const medianActiveAge = activeAges.length ? (activeAges.length % 2 ? activeAges[Math.floor(activeAges.length / 2)] : Math.round((activeAges[activeAges.length / 2 - 1] + activeAges[activeAges.length / 2]) / 2)) : 0;
+        const oldestActive = activeAges.length ? activeAges[activeAges.length - 1] : 0;
+        const extremeActive = totalActiveAgeing ? ageingRows.filter(r => r.isActive && r.ageDays > 180).length : 0;
+        const highRiskActive = totalActiveAgeing ? ageingRows.filter(r => r.isActive && r.ageDays > 90).length : 0;
+        const ageingKpis = {
+            totalActive: totalActiveAgeing, extremeActive, highRiskActive,
+            avgActiveAge, medianActiveAge, oldestActive,
+            totalBookings: ageingRows.length
+        };
+        const filterOptions = {
+            families: [...new Set(ageingRows.map(r => r.family).filter(Boolean))].sort(),
+            models: [...new Set(ageingRows.map(r => r.model).filter(Boolean))].sort(),
+            subFamilies: [...new Set(ageingRows.map(r => r.subFamily).filter(Boolean))].sort(),
+            statuses: [...detectedStatuses].sort(),
+            enquirySources: [...new Set(ageingRows.map(r => r.enquirySource).filter(Boolean))].sort(),
+            enquiryTypes: [...new Set(ageingRows.map(r => r.enquiryType).filter(Boolean))].sort(),
+            testRides: [...new Set(ageingRows.map(r => r.testRide).filter(Boolean))].sort(),
+            financers: [...new Set(ageingRows.map(r => r.financer).filter(Boolean))].sort(),
+            salespersons: [...new Set(ageingRows.map(r => r.salesperson).filter(Boolean))].sort(),
+            locations: [...new Set(ageingRows.map(r => [r.state, r.city].filter(Boolean).join(', ')).filter(Boolean))].sort()
+        };
+        const ageingInsights = [];
+        if (extremeActive > 0) ageingInsights.push({ type: 'critical', icon: '\uD83D\uDD34', title: 'Critical: 180+ Day Bookings', message: extremeActive + ' active booking' + (extremeActive > 1 ? 's are' : ' is') + ' older than 180 days and require immediate follow-up.' });
+        if (highRiskActive > totalActiveAgeing * 0.3 && totalActiveAgeing > 0) ageingInsights.push({ type: 'high', icon: '\uD83D\uDFE0', title: 'Operational Risk', message: Math.round(highRiskActive / totalActiveAgeing * 100) + '% of active bookings (' + highRiskActive + ') are older than 90 days.' });
+        if (avgActiveAge > 90) ageingInsights.push({ type: 'warning', icon: '\u26A0\uFE0F', title: 'High Average Age', message: 'Average active booking age is ' + avgActiveAge + ' days, indicating delayed conversions.' });
+        if (totalActiveAgeing > 0) ageingInsights.push({ type: 'info', icon: '\uD83D\uDCCC', title: 'Recommended Action', message: 'Prioritize the ' + extremeActive + ' oldest bookings and assign an owner with expected resolution date.' });
+        const ageing = {
+            analysisDate: analysisDate.toISOString().slice(0, 10),
+            buckets: ageingBucketData, kpis: ageingKpis,
+            filterOptions, insights: ageingInsights,
+            drillDown: ageingRows
+        };
+
+        // Unique counts
+        const uniqueModels = new Set(parsed.map(r => String(r['Model Name'] || '').trim()).filter(Boolean)).size;
+        const uniqueFamilies = new Set(parsed.map(r => String(r.Family || '').trim()).filter(Boolean)).size;
+        const uniqueSources = new Set(parsed.map(r => String(r.PrimaryEnquirySource || '').trim()).filter(Boolean)).size;
+        const uniqueFinancers = new Set(parsed.map(r => String(r.FinancerName || '').trim()).filter(Boolean)).size;
+
+        res.json({
+            meta,
+            quality: { score: qualityScore, issues, emptyColumns, highMissingFields: highMissingFields.map(f => f.field), duplicates, columnTypes },
+            categoryMap: {
+                'Booking Info': ['Booking Number', 'BookingDate', 'BookingStatusDate'],
+                'Customer Info': ['CustomerName', 'PhoneNo', 'Bookingmail', 'Enquirymail', 'CurrentTwoWheeler', 'CurrentFourWheeler', 'OwnershipStatus'],
+                'Product Info': ['Model Name', 'ModelCode', 'Family', 'Sub Family'],
+                'Enquiry Info': ['EnquiryNumber', 'EnquiryNumber2', 'Enquirymodels', 'EnquiryDate', 'TypeOfEnquiry', 'PrimaryEnquirySource', 'TestRideTaken'],
+                'Sales Info': ['SaleAmount', 'InvoiceNumber', 'InvoiceType', 'invoicedDate', 'DeliveryDate'],
+                'Finance Info': ['FinancerName', 'BookingFinancer'],
+                'Delivery Info': ['TentativeDelDays', 'DeliveryDate'],
+                'Cancellation Info': ['CancellationDate', 'CancellationReason'],
+                'Status': ['Status'],
+                'Location': ['State', 'City', 'PostalID'],
+                'Dealer': ['Dealer', 'DealerName', 'SapParentCode', 'INSNumber']
+            },
+            overview: {
+                totalBookings: parsed.length, delivered: deliveredCount, cancelled: cancelledCount, invoiced: invoicedCount,
+                open: openCount, pending: pendingCount,
+                deliveryRate: parsed.length ? Math.round((deliveredCount / parsed.length) * 100) : 0,
+                cancellationRate: parsed.length ? Math.round((cancelledCount / parsed.length) * 100) : 0,
+                avgBookingToDeliveryDays: avgDeliveryDays, medianBookingToDeliveryDays: medDeliveryDays, stuck180plus,
+                uniqueCustomers, repeatCustomers, totalModels: uniqueModels, totalEnquirySources: uniqueSources, totalFinancers: uniqueFinancers
+            },
+            statusAnalysis: { statuses, funnel },
+            monthlyTrend: { months, highestMonth: { month: highestMonth.month, count: highestMonth.count }, lowestMonth: { month: lowestMonth.month, count: lowestMonth.count }, movingAvg, trendDirection },
+            modelAnalysis: { byFamily, topModels, totalFamilies: uniqueFamilies, totalModels: uniqueModels },
+            customerAnalysis: { totalCustomers: uniqueCustomers, uniqueByPhone: Object.keys(phoneMap).length, uniqueByEmail: Object.keys(emailMap).length, repeatByPhone: countRepeats(phoneMap), topCustomers, repeatRate },
+            enquiryAnalysis: { sources, totalSources: uniqueSources, unknownCount },
+            monthSummary,
+            ageing
+        });
+    } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // SPA fallback — all unmatched routes serve indexHTML
