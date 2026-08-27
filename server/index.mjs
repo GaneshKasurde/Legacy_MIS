@@ -304,7 +304,7 @@ app.get('/auth/kinde/login', async (req, res) => {
     try {
         const flow = startKindeFlow(decodeDeviceParam(req.query.dev));
         const url = await flow.buildUrl();
-        res.redirect(url);
+        res.redirect(url.toString());
     } catch (e) {
         console.error('Kinde login error:', e.message);
         res.redirect('/?error=kinde_login_failed');
@@ -363,7 +363,7 @@ app.get('/auth/kinde/logout', async (req, res) => {
         const host = req.get('host');
         const postLogout = publicSiteUrl() || (host ? 'https://' + host : 'https://localhost');
         const url = await kindeLogoutUrl(postLogout);
-        res.redirect(url);
+        res.redirect(url.toString());
     } catch (e) {
         console.error('Kinde logout error:', e.message);
         res.clearCookie('auth', { path: '/' });
