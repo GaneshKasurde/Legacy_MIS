@@ -146,15 +146,17 @@ function allowlistFromFile() {
 
 async function findUserByEmail(email) {
     const lookup = String(email || '').toLowerCase().trim();
+    let p = await getPool();
+    if (p) {
+        const [rows] = await p.query('SELECT id, email, name, role, is_active FROM app_users WHERE email = ?', [lookup]);
+        if (rows[0]) return rows[0];
+    }
     const fileUsers = allowlistFromFile();
     if (fileUsers) {
         const match = fileUsers.find(u => u.email === lookup);
         if (match) return { id: -1, email: match.email, name: match.name, role: match.role, is_active: 1 };
     }
-    let p = await getPool();
-    if (!p) return null;
-    const [rows] = await p.query('SELECT id, email, name, role, is_active FROM app_users WHERE email = ?', [lookup]);
-    return rows[0] || null;
+    return null;
 }
 
 async function findSession(token) {
