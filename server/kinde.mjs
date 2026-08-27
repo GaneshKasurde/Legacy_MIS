@@ -75,9 +75,12 @@ export async function completeKindeFlow(req) {
     }
     flowStore.delete(state);
     const currentUrl = new URL(req.protocol + '://' + req.get('host') + req.originalUrl);
+    const redirUri = callbackUri();
+    console.log('[Kinde] token exchange redirect_uri:', redirUri);
     const tokenSet = await authorizationCodeGrant(config, currentUrl, {
         expectedState: state,
-        pkceCodeVerifier: flow.codeVerifier
+        pkceCodeVerifier: flow.codeVerifier,
+        redirect_uri: redirUri
     });
     const claims = tokenSet.claims();
     const email = String(claims.email || '').toLowerCase().trim();
