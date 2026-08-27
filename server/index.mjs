@@ -360,7 +360,7 @@ app.get('/auth/kinde/callback', async (req, res) => {
         res.redirect('/');
     } catch (e) {
         console.error('Kinde callback error:', e.message, e.body || '', e.status || '');
-        res.redirect('/?error=signin_failed');
+        res.redirect('/?error=signin_failed&detail=' + encodeURIComponent(String(e.message || '') + ' ' + String(e.body || '')));
     }
 });
 
