@@ -15,6 +15,7 @@ const require = createRequire(import.meta.url);
 const fs = require('fs');
 
 const app = express();
+app.set('trust proxy', true);
 app.use(express.json({ limit: '100mb' }));
 app.use((req, res, next) => { try { const h = req.headers.cookie; req.cookies = {}; if (h) for (const pair of h.split(';')) { const i = pair.indexOf('='); if (i > 0) req.cookies[pair.slice(0, i).trim()] = decodeURIComponent(pair.slice(i + 1).trim()); } } catch {} next(); });
 app.use((req, res, next) => { if (req.path.endsWith('.html') || req.path === '/' || req.path === '') { res.set('Cache-Control', 'no-cache, no-store, must-revalidate'); } next(); });

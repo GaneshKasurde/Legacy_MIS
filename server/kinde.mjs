@@ -74,7 +74,8 @@ export async function completeKindeFlow(req) {
         throw new Error('Kinde state not found or expired — please sign in again.');
     }
     flowStore.delete(state);
-    const currentUrl = new URL(req.protocol + '://' + req.get('host') + req.originalUrl);
+    const proto = req.get('x-forwarded-proto') || req.protocol;
+    const currentUrl = new URL(proto + '://' + req.get('host') + req.originalUrl);
     const redirUri = callbackUri();
     console.log('[Kinde] token exchange - redirect_uri:', redirUri, 'state:', state.slice(0, 8) + '...', 'code:', !!req.query.code);
     try {
