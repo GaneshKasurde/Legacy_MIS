@@ -41,6 +41,8 @@ export function startKindeFlow(device) {
     const state = randomState();
     const codeVerifier = randomPKCECodeVerifier();
     flowStore.set(state, { codeVerifier, device: device || null, created: Date.now() });
+    const redirUri = callbackUri();
+    console.log('[Kinde] redirect_uri:', redirUri);
     return {
         async buildUrl() {
             const config = await configPromise;
@@ -48,7 +50,8 @@ export function startKindeFlow(device) {
                 scope: 'openid profile email',
                 state,
                 code_challenge: await calculatePKCECodeChallenge(codeVerifier),
-                code_challenge_method: 'S256'
+                code_challenge_method: 'S256',
+                redirect_uri: redirUri
             });
         },
         state

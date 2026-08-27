@@ -285,6 +285,18 @@ app.get('/api/auth/status', async (req, res) => {
     res.json({ cloud: true, authenticated: !!sess, user: sess ? { email: sess.email, name: sess.name, role: sess.role || 'client' } : null });
 });
 
+app.get('/api/kinde-debug', (req, res) => {
+    res.json({
+        domain: process.env.KINDE_DOMAIN || 'MISSING',
+        clientId: process.env.KINDE_CLIENT_ID ? process.env.KINDE_CLIENT_ID.slice(0, 8) + '...' : 'MISSING',
+        hasSecret: !!process.env.KINDE_CLIENT_SECRET,
+        redirectUrl: process.env.KINDE_REDIRECT_URL || 'NOT SET',
+        siteUrl: process.env.SITE_URL || 'NOT SET',
+        renderUrl: process.env.RENDER_EXTERNAL_URL || 'NOT SET',
+        deployMode: process.env.DEPLOY_MODE || 'NOT SET'
+    });
+});
+
 // ── Kinde sign-in (cloud mode) ─────────────────────────────────
 function decodeDeviceParam(raw) {
     if (!raw) return null;
