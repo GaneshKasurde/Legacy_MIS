@@ -7976,7 +7976,9 @@ function initDeployMode() {
                     let m = { kinde_not_configured: 'Sign-in is not configured yet.', not_allowlisted: 'This email is not allowlisted.', signin_failed: 'Sign-in failed. Please try again.', kinde_login_failed: 'Could not start sign-in. Try again.' };
                     let msg = document.getElementById('loginMsg');
                     msg.className = 'login-msg err';
-                    msg.textContent = m[e] || 'Something went wrong. Please try again.';
+                    let d = p.get('detail');
+                    let base = m[e] || 'Something went wrong. Please try again.';
+                    msg.textContent = d ? base + ' (' + d + ')' : base;
                 }
             }
         });
