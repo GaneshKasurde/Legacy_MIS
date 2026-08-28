@@ -5596,7 +5596,8 @@ function renderPL(d, from, to) {
             { label: 'Professional Fees', parents: ['Professional Fees'] },
             { label: 'Rent Expenses', parents: ['Rent Expense', 'Workshop Rent', 'Shop 11', 'Shop 12', 'Shop 13'] },
             { label: 'Salary A/c', parents: ['Salary A/c'] },
-            { label: 'Showroom Expenses', parents: ['Showroom Expenses'] },
+            { label: 'Showroom Expenses', parents: ['Showroom Expenses'], excludeLedger: ['Marketing  Expenses'] },
+            { label: 'Marketing  Expenses', parents: ['Showroom Expenses'], onlyLedger: ['Marketing  Expenses'] },
             { label: 'Transport Charges', parents: ['Transport Charges'] },
             { label: 'Workshop Expense', parents: ['Workshop Expense'] },
         ];
@@ -5604,7 +5605,12 @@ function renderPL(d, from, to) {
         for (let def of groupDefs) {
             let grpRows = [], subGroups = [];
             for (let p of def.parents) {
-                if (parentRows[p]) { subGroups.push({ parent: p, rows: parentRows[p] }); grpRows = grpRows.concat(parentRows[p]); }
+                if (parentRows[p]) {
+                    let pr = parentRows[p];
+                    if (def.excludeLedger) pr = pr.filter(r => !def.excludeLedger.includes(r.ledger));
+                    if (def.onlyLedger) pr = pr.filter(r => def.onlyLedger.includes(r.ledger));
+                    subGroups.push({ parent: p, rows: pr }); grpRows = grpRows.concat(pr);
+                }
             }
             if (!grpRows.length) continue;
             let grpKey = def.label.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
