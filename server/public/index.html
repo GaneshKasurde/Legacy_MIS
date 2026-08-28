@@ -182,6 +182,7 @@ tbody tr.detail-row td { padding:0; }
 .expand-toggle:hover { background:var(--border); }
 .clickable-item { cursor:pointer; color:var(--link); }
 .clickable-item:hover { text-decoration:underline; }
+#gpTableWrap .sortable .sort-arrow { display:inline-block; font-size:10px; margin-left:2px; color:var(--accent); font-weight:700; }
 .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11px; font-weight:600; }
 .badge.sales { background:#dbeafe; color:#1d4ed8; }
 .badge.purchase { background:#fce7f3; color:#be185d; }
@@ -1551,15 +1552,15 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
             <thead><tr>
               <th style="width:30px;text-align:center;font-size:11px;color:var(--text2)"></th>
               <th style="width:30px;text-align:center;font-size:11px;color:var(--text2)">#</th>
-              <th>Vehicle Name</th>
-              <th class="r">Purchase Qty</th>
-              <th class="r">Purchase Value</th>
-              <th class="r">Sales Qty</th>
-              <th class="r">Sales Value</th>
-              <th class="r gp-col">Sold GP</th>
-              <th class="r gp-col">GP%</th>
-              <th class="r">Balance Qty</th>
-              <th class="r">Balance Value</th>
+              <th class="sortable" data-key="name" onclick="toggleGpSort('name')">Name <span class="sort-arrow"></span></th>
+              <th class="r sortable" data-key="purch_qty" onclick="toggleGpSort('purch_qty')">Purchase Qty <span class="sort-arrow"></span></th>
+              <th class="r sortable" data-key="purch_val" onclick="toggleGpSort('purch_val')">Purchase Value <span class="sort-arrow"></span></th>
+              <th class="r sortable" data-key="sales_qty" onclick="toggleGpSort('sales_qty')">Sales Qty <span class="sort-arrow"></span></th>
+              <th class="r sortable" data-key="sales_val" onclick="toggleGpSort('sales_val')">Sales Value <span class="sort-arrow"></span></th>
+              <th class="r gp-col sortable" data-key="gp" onclick="toggleGpSort('gp')">Sold GP <span class="sort-arrow"></span></th>
+              <th class="r gp-col sortable" data-key="gp_pct" onclick="toggleGpSort('gp_pct')">GP% <span class="sort-arrow"></span></th>
+              <th class="r sortable" data-key="balance_qty" onclick="toggleGpSort('balance_qty')">Balance Qty <span class="sort-arrow"></span></th>
+              <th class="r sortable" data-key="balance_val" onclick="toggleGpSort('balance_val')">Balance Value <span class="sort-arrow"></span></th>
             </tr></thead>
             <tbody id="gpBody"></tbody>
           </table>
@@ -4679,6 +4680,22 @@ let _itemMain = 'Vehicles';
 let _gpExpanded = {};
 let _gpSrcMap = {};
 let _gpAvgRateMap = {};
+let _gpSort = { key: '', dir: 'asc' };
+
+function toggleGpSort(key) {
+    if (_gpSort.key === key) {
+        _gpSort.dir = (_gpSort.dir === 'asc') ? 'desc' : 'asc';
+    } else {
+        _gpSort.key = key;
+        _gpSort.dir = 'asc';
+    }
+    document.querySelectorAll('#gpTableWrap thead th.sortable').forEach(th => {
+        let k = th.getAttribute('data-key');
+        let arrow = th.querySelector('.sort-arrow');
+        if (arrow) arrow.textContent = (k === _gpSort.key) ? (_gpSort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+    });
+    loadGpItems();
+}
 
 function debounceItems() { clearTimeout(window._id); window._id = setTimeout(() => { _itemState.page = 1; loadGpItems(); }, 300); }
 
@@ -4690,17 +4707,17 @@ function switchItemMain(main) {
     let thead = document.querySelector('#gpTableWrap thead tr');
     if (thead) {
         if (main === 'Accessories' || main === 'Welcome Kit Sales' || main === 'Accessories & Welcome Kit') {
-            thead.children[2].textContent = 'Name';
-            thead.children[4].textContent = 'Purchase Amount';
-            thead.children[6].textContent = 'Sale Amount';
-            thead.children[9].textContent = 'Balance QTY';
-            thead.children[10].textContent = 'Balance Amount';
+            thead.children[2].innerHTML = 'Name <span class="sort-arrow"></span>';
+            thead.children[4].innerHTML = 'Purchase Amount <span class="sort-arrow"></span>';
+            thead.children[6].innerHTML = 'Sale Amount <span class="sort-arrow"></span>';
+            thead.children[9].innerHTML = 'Balance QTY <span class="sort-arrow"></span>';
+            thead.children[10].innerHTML = 'Balance Amount <span class="sort-arrow"></span>';
         } else if (main === 'Vehicles') {
-            thead.children[2].textContent = 'Vehicle Name';
-            thead.children[4].textContent = 'Purchase Value';
-            thead.children[6].textContent = 'Sales Value';
-            thead.children[9].textContent = 'Balance Qty';
-            thead.children[10].textContent = 'Balance Value';
+            thead.children[2].innerHTML = 'Vehicle Name <span class="sort-arrow"></span>';
+            thead.children[4].innerHTML = 'Purchase Value <span class="sort-arrow"></span>';
+            thead.children[6].innerHTML = 'Sales Value <span class="sort-arrow"></span>';
+            thead.children[9].innerHTML = 'Balance Qty <span class="sort-arrow"></span>';
+            thead.children[10].innerHTML = 'Balance Value <span class="sort-arrow"></span>';
         }
     }
     loadGpItems();
@@ -4772,6 +4789,17 @@ async function loadGpItems() {
             let adjGpPct = (d.sales_val > 0 && !d.from_opening) ? (adjGp / d.sales_val * 100) : 0;
             return { ...d, purch_val: adjPV, gp: adjGp, gp_pct: adjGpPct };
         });
+        if (_gpSort.key) {
+            let sk = _gpSort.key;
+            let dir = _gpSort.dir;
+            adjRows.sort((a, b) => {
+                let av = (sk === 'name') ? String(a.name || '').toLowerCase() : (a[sk] || 0);
+                let bv = (sk === 'name') ? String(b.name || '').toLowerCase() : (b[sk] || 0);
+                if (av < bv) return dir === 'asc' ? -1 : 1;
+                if (av > bv) return dir === 'asc' ? 1 : -1;
+                return 0;
+            });
+        }
         let adjTV = adjRows.reduce((s,d) => s + d.purch_val, 0);
         let adjTGP = adjRows.reduce((s,d) => s + d.gp, 0);
         let adjBV = adjRows.reduce((s,d) => s + d.balance_val, 0);
