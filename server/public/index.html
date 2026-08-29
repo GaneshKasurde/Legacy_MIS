@@ -183,6 +183,34 @@ tbody tr.detail-row td { padding:0; }
 .clickable-item { cursor:pointer; color:var(--link); }
 .clickable-item:hover { text-decoration:underline; }
 #gpTableWrap .sortable .sort-arrow { display:inline-block; font-size:10px; margin-left:2px; color:var(--accent); font-weight:700; }
+.mindmap-tree { padding: 8px 4px; font-size: 13px; }
+.mm-node { margin: 2px 0; }
+.mm-row { display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:6px; cursor:default; }
+.mm-row:hover { background:rgba(128,128,128,.08); }
+.mm-expand { width:20px; text-align:center; cursor:pointer; color:var(--text2); user-select:none; font-size:11px; display:inline-block; }
+.mm-expand.leaf { visibility:hidden; }
+.mm-node-label { font-weight:600; color:var(--text); cursor:pointer; }
+.mm-tag-app { font-size:9px; background:rgba(59,130,246,.15); color:var(--accent); padding:1px 6px; border-radius:8px; margin-left:6px; }
+.mm-tag-user { font-size:9px; background:rgba(245,158,11,.15); color:var(--warn); padding:1px 6px; border-radius:8px; margin-left:6px; }
+.mm-note-icon { cursor:pointer; color:var(--text2); font-size:12px; padding:2px 5px; border-radius:4px; }
+.mm-note-icon:hover { background:var(--border); color:var(--text); }
+.mm-note-badge { font-size:10px; color:var(--accent); background:rgba(16,185,129,.12); padding:1px 6px; border-radius:8px; font-weight:600; }
+.mm-children { margin-left:22px; padding-left:12px; border-left:1px dashed var(--border); }
+.mm-add { cursor:pointer; color:var(--accent); font-size:11px; padding:0 6px; }
+.mm-add:hover { text-decoration:underline; }
+.mm-del { cursor:pointer; color:var(--error); font-size:12px; padding:0 5px; }
+.mm-del:hover { background:var(--border); border-radius:4px; }
+.mm-empty { color:var(--text2); text-align:center; padding:30px; }
+/* Mindmap modal */
+.mm-modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:1200; }
+.mm-modal { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; width:min(440px,92vw); box-shadow:0 10px 40px rgba(0,0,0,.2); color:var(--text); }
+.mm-modal h3 { margin:0 0 4px 0; font-size:15px; }
+.mm-modal p { margin:0 0 14px 0; font-size:12px; color:var(--text2); }
+.mm-modal input, .mm-modal textarea { width:100%; box-sizing:border-box; padding:9px 11px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-size:13px; margin-bottom:10px; }
+.mm-modal textarea { min-height:80px; resize:vertical; }
+.mm-modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
+.mm-modal-actions button { padding:8px 14px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); cursor:pointer; font-size:13px; }
+.mm-modal-actions button.mm-primary { background:var(--accent,#3b82f6); color:#fff; border-color:transparent; }
 .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11px; font-weight:600; }
 .badge.sales { background:#dbeafe; color:#1d4ed8; }
 .badge.purchase { background:#fce7f3; color:#be185d; }
@@ -1328,6 +1356,7 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
 
       <a class="menu-item" data-page="workshop" onclick="switchPage('workshop')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M10 2a1 1 0 011 1v1h5a1 1 0 110 2h-1v10a2 2 0 01-2 2H7a2 2 0 01-2-2V6H4a1 1 0 110-2h5V3a1 1 0 011-1z" opacity=".7"/><path d="M7 9h2v5H7V9zm4 0h2v5h-2V9z" opacity=".5"/></svg></span><span class="label">Workshop</span></a>
       <a class="menu-item" data-page="booking" onclick="switchPage('booking')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M4 3a1 1 0 011-1h10a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V3z" opacity=".3"/><path d="M7 6h6M7 9h6M7 12h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg></span><span class="label">Booking</span></a>
+      <a class="menu-item" data-page="mindmap" onclick="switchPage('mindmap')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><circle cx="10" cy="10" r="2.2" opacity=".9"/><path d="M3 5a2 2 0 100 4 2 2 0 000-4z" opacity=".5"/><path d="M17 3a2 2 0 100 4 2 2 0 000-4z" opacity=".5"/><path d="M18 17a2 2 0 100 4 2 2 0 000-4z" opacity=".5"/><path d="M3 14a2 2 0 100 4 2 2 0 000-4z" opacity=".5"/><path d="M4.6 6.6L8.2 8.7M11.8 9.1l3.3-3.4M10 12.2v3.5M4.2 13.5l3.8-1.9" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></span><span class="label">Mindmap</span></a>
       <a class="menu-item" data-page="settings" onclick="switchPage('settings')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" opacity=".7"/></svg></span><span class="label">Settings</span></a>
       <a class="menu-item" data-page="security" onclick="switchPage('security')" id="secMenuItem"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M10 2l7 2v6c0 4-3 7-7 8-4-1-7-4-7-8V4l7-2z" opacity=".7"/><path d="M7.5 10l2 2 3.5-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span><span class="label">Security</span></a>
     </div>
@@ -2263,6 +2292,22 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       </div>
     </div>
 
+    <!-- MINDMAP MIGRATION -->
+    <div class="page-content hidden" id="page-mindmap">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+        <h2 class="page-title" style="margin:0">Mindmap Migration</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn-refresh" onclick="loadMindmap()" title="Refresh">&#8635;</button>
+          <button class="btn-export" onclick="mmAddNode(0)">+ Add Root Node</button>
+        </div>
+      </div>
+      <p class="page-subtitle" style="margin:0 0 12px 0">Click a node to expand, use the note icon on any node to add context, and add your own child nodes anywhere.</p>
+      <div class="table-card" id="mindmapWrap">
+        <div class="loading-overlay" id="mindmapLoader"><div class="spinner"></div> Loading...</div>
+        <div class="mindmap-tree" id="mindmapTree"></div>
+      </div>
+    </div>
+
     <!-- SETTINGS (with embedded Budget, Gallery, Stock Upload) -->
     <div class="page-content hidden" id="page-settings">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
@@ -2573,7 +2618,7 @@ document.addEventListener('click', function(e) {
 });
 
 const PAGE_LABELS = {
-  step2:'Scan', step3:'Review', dashboard:'Dashboard', items:'Profitability', sales:'Sales', expenses:'Expenses', 'income-statement':'P&amp;L', workshop:'Workshop', booking:'Booking', security:'Security', settings:'Settings'
+  step2:'Scan', step3:'Review', dashboard:'Dashboard', items:'Profitability', sales:'Sales', expenses:'Expenses', 'income-statement':'P&amp;L', workshop:'Workshop', booking:'Booking', mindmap:'Mindmap', security:'Security', settings:'Settings'
 };
 
 function switchPage(page) {
@@ -2596,6 +2641,7 @@ function switchPage(page) {
   if (page === 'income-statement') { loadPL(); }
   if (page === 'workshop') { populateWsPeriods(); loadWorkshop(); }
   if (page === 'booking') { loadBookingPage(); }
+  if (page === 'mindmap') { loadMindmap(); }
   if (page === 'security') { loadSecurityPage(); }
   if (page === 'settings') { loadSettings(); }
   if (['dashboard','items','sales','expenses','income-statement','workshop'].includes(page)) {
@@ -2658,6 +2704,145 @@ function populateDashMonths() {
         }
         dd.innerHTML = html;
     }).catch(() => {});
+}
+
+/* ── Mindmap Migration ── */
+let _mmState = { nodes: [], collapsed: {} };
+
+async function loadMindmap() {
+    let wrap = document.getElementById('mindmapTree');
+    let loader = document.getElementById('mindmapLoader');
+    if (loader) loader.classList.remove('hidden');
+    try {
+        let r = await fetch('/api/mindmap').then(x => x.json());
+        if (r.error && !r.nodes) { if (wrap) wrap.innerHTML = '<div class="mm-empty">Error: ' + esc(r.error) + '</div>'; return; }
+        _mmState.nodes = r.nodes || [];
+        mmRender();
+    } catch (e) {
+        if (wrap) wrap.innerHTML = '<div class="mm-empty">Failed to load: ' + esc(e.message) + '</div>';
+    } finally {
+        if (loader) loader.classList.add('hidden');
+    }
+}
+
+function mmChildren(key) {
+    return _mmState.nodes.filter(n => (n.parentKey || '') === (key || '')).sort((a, b) => (a.position || 0) - (b.position || 0));
+}
+
+function mmRender() {
+    let wrap = document.getElementById('mindmapTree');
+    if (!wrap) return;
+    let roots = _mmState.nodes.filter(n => !(n.parentKey || '')).sort((a, b) => (a.position || 0) - (b.position || 0));
+    if (!roots.length) { wrap.innerHTML = '<div class="mm-empty">No nodes yet. Use "+ Add Root Node" to begin.</div>'; return; }
+    wrap.innerHTML = roots.map(n => mmRenderNode(n, 0)).join('');
+}
+
+function mmRenderNode(n, depth) {
+    let kids = mmChildren(n.key);
+    let hasKids = kids.length > 0;
+    let isOpen = hasKids && !_mmState.collapsed[n.key];
+    let expand = hasKids
+        ? '<span class="mm-expand" onclick="mmToggle(\'' + n.key + '\')">' + (isOpen ? '&#9662;' : '&#9656;') + '</span>'
+        : '<span class="mm-expand leaf">&#9656;</span>';
+    let tag = n.type === 'user'
+        ? '<span class="mm-tag-user">Custom</span>'
+        : '<span class="mm-tag-app">App</span>';
+    let noteBadge = (n.note && String(n.note).trim()) ? '<span class="mm-note-badge">note</span>' : '';
+    let del = n.type === 'user' ? '<span class="mm-del" onclick="mmRemoveNode(' + n.id + ')" title="Delete node">&#10005;</span>' : '';
+    let inner = kids.map(k => mmRenderNode(k, depth + 1)).join('');
+    return '<div class="mm-node">' +
+        '<div class="mm-row">' +
+            expand +
+            '<span class="mm-node-label" onclick="mmToggle(\'' + n.key + '\')">' + esc(n.label) + '</span>' +
+            tag + noteBadge +
+            '<span class="mm-note-icon" onclick="mmOpenNote(\'' + n.key + '\')" title="Add / edit note (askusertool)">&#9998;</span>' +
+            '<span class="mm-add" onclick="mmOpenAdd(\'' + n.key + '\')" title="Add child node">+ add</span>' +
+            del +
+        '</div>' +
+        (hasKids ? '<div class="mm-children" style="display:' + (isOpen ? 'block' : 'none') + '">' + inner + '</div>' : '') +
+    '</div>';
+}
+
+function mmToggle(key) {
+    if (_mmState.collapsed[key]) delete _mmState.collapsed[key];
+    else _mmState.collapsed[key] = true;
+    mmRender();
+}
+
+function mmFindByKey(key) { return _mmState.nodes.find(n => n.key === key); }
+
+function mmOpenNote(key) {
+    let n = mmFindByKey(key) || {};
+    let note = n.note || '';
+    let label = n.label || key;
+    mmPrompt({
+        title: 'Note for "' + label + '"',
+        subtitle: 'Type context / notes about this page. Saved to the database.',
+        note: note,
+        primary: 'Save Note',
+        onSave: async (val) => {
+            let body = { key: key, note: val };
+            let r = await fetch('/api/mindmap/node', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
+            if (r.error) { alert('Error: ' + r.error); return; }
+            loadMindmap();
+        }
+    });
+}
+
+function mmOpenAdd(parentKey) {
+    let parent = mmFindByKey(parentKey);
+    mmPrompt({
+        title: 'Add node under "' + (parent ? parent.label : 'root') + '"',
+        subtitle: 'Add a custom node to the mindmap. You can also add a note.',
+        label: '',
+        note: '',
+        showLabel: true,
+        primary: 'Add Node',
+        onSave: async (labelVal, noteVal) => {
+            let body = { parentKey: parentKey, label: labelVal, note: noteVal || '' };
+            let r = await fetch('/api/mindmap/node', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
+            if (r.error) { alert('Error: ' + r.error); return; }
+            _mmState.collapsed[parentKey] = false;
+            loadMindmap();
+        }
+    });
+}
+
+function mmAddNode() { mmOpenAdd(''); }
+
+async function mmRemoveNode(id) {
+    if (!confirm('Delete this node?')) return;
+    let r = await fetch('/api/mindmap/node/' + id, { method: 'DELETE' }).then(x => x.json());
+    if (r.error) { alert('Error: ' + r.error); return; }
+    loadMindmap();
+}
+
+function mmPrompt(opts) {
+    let existing = document.querySelector('.mm-modal-overlay');
+    if (existing) existing.remove();
+    let ov = document.createElement('div');
+    ov.className = 'mm-modal-overlay';
+    ov.innerHTML = '<div class="mm-modal">' +
+        '<h3>' + esc(opts.title || '') + '</h3>' +
+        '<p>' + esc(opts.subtitle || '') + '</p>' +
+        (opts.showLabel ? '<input id="mmLabel" placeholder="Node label" value="' + esc(opts.label || '') + '">' : '') +
+        '<textarea id="mmNote" placeholder="Add your note / context here...">' + esc(opts.note || '') + '</textarea>' +
+        '<div class="mm-modal-actions">' +
+            '<button onclick="this.closest(\'.mm-modal-overlay\').remove()">Cancel</button>' +
+            '<button class="mm-primary" id="mmSaveBtn">' + esc(opts.primary || 'Save') + '</button>' +
+        '</div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#mmSaveBtn').addEventListener('click', async () => {
+        let labelVal = opts.showLabel ? (ov.querySelector('#mmLabel').value || '').trim() : null;
+        let noteVal = ov.querySelector('#mmNote').value;
+        if (opts.showLabel && !labelVal) { alert('Label is required'); return; }
+        ov.querySelector('#mmSaveBtn').disabled = true;
+        await opts.onSave(labelVal, noteVal);
+        ov.remove();
+    });
+    ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+    if (opts.note) { let ta = ov.querySelector('#mmNote'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    else if (opts.showLabel) ov.querySelector('#mmLabel').focus();
 }
 
 function populateSalesMonths() {

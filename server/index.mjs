@@ -92,6 +92,21 @@ async function ensureAuthTables(p) {
                 await p.query(`ALTER TABLE app_users ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'client'`);
             }
         } catch (e) { console.error('Auth role migration error:', e.message); }
+        try {
+            await p.query(`CREATE TABLE IF NOT EXISTS mindmap_nodes (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                parent_key VARCHAR(255) NOT NULL DEFAULT '',
+                node_key VARCHAR(255) NOT NULL,
+                label VARCHAR(255) NOT NULL,
+                node_type VARCHAR(20) NOT NULL DEFAULT 'user',
+                note TEXT NULL,
+                position INT DEFAULT 0,
+                created_by VARCHAR(255) DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_mm_key (node_key(191))
+            )`);
+        } catch (e) { console.error('Mindmap table error:', e.message); }
     } catch (e) { console.error('Auth table error:', e.message); }
 }
 
@@ -5758,6 +5773,99 @@ app.get('/api/booking-analysis', async (req, res) => {
             monthSummary,
             ageing
         });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Mindmap Migration API ─────────────────────────────────
+function mmCurrentUser(req) {
+    return req.auth ? String(req.auth.email || '') : '';
+}
+
+function nodeFromRow(r) {
+    return { id: r.id, parentKey: r.parent_key, key: r.node_key, label: r.label, type: r.node_type, note: r.note, position: r.position };
+}
+
+function mmSeedNodes() {
+    return [
+        { key: 'step2', label: 'Scan', type: 'app', parentKey: '', pos: 1 },
+        { key: 'step3', label: 'Review', type: 'app', parentKey: '', pos: 2 },
+        { key: 'dashboard', label: 'Dashboard', type: 'app', parentKey: '', pos: 3 },
+        { key: 'items', label: 'Profitability', type: 'app', parentKey: '', pos: 4 },
+        { key: 'sales', label: 'Sales', type: 'app', parentKey: '', pos: 5 },
+        { key: 'expenses', label: 'Expenses', type: 'app', parentKey: '', pos: 6 },
+        { key: 'income-statement', label: 'P&L', type: 'app', parentKey: '', pos: 7 },
+        { key: 'workshop', label: 'Workshop', type: 'app', parentKey: '', pos: 8 },
+        { key: 'booking', label: 'Booking', type: 'app', parentKey: '', pos: 9 },
+        { key: 'settings', label: 'Settings', type: 'app', parentKey: '', pos: 10 },
+        { key: 'mindmap', label: 'Mindmap', type: 'app', parentKey: '', pos: 11 }
+    ];
+}
+
+app.get('/api/mindmap', async (req, res) => {
+    let p = await getPool();
+    if (!p) return res.json({ error: 'No database', nodes: [] });
+    try {
+        const seeds = mmSeedNodes();
+        const [rows] = await p.query('SELECT * FROM mindmap_nodes ORDER BY position ASC, id ASC');
+        const dbMap = {};
+        for (const r of rows) dbMap[r.node_key] = r;
+        const nodes = seeds.map(s => {
+            const db = dbMap[s.key];
+            return { id: s.key, parentKey: s.parentKey, key: s.key, label: s.label, type: s.type, position: s.pos, note: db ? db.note : null };
+        });
+        const userNodes = rows.filter(r => r.node_type === 'user').map(nodeFromRow);
+        nodes.push(...userNodes);
+        res.json({ nodes });
+    } catch (e) { res.status(500).json({ error: e.message, nodes: [] }); }
+});
+
+app.post('/api/mindmap/node', async (req, res) => {
+    let p = await getPool();
+    if (!p) return res.status(500).json({ error: 'No database' });
+    const label = String(req.body.label || '').trim();
+    if (!label) return res.status(400).json({ error: 'Label required' });
+    const parentKey = String(req.body.parentKey || '');
+    const note = req.body.note != null ? String(req.body.note) : '';
+    const key = 'user_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    const pos = req.body.position != null ? req.body.position : 0;
+    try {
+        const [r] = await p.query(
+            'INSERT INTO mindmap_nodes (parent_key, node_key, label, node_type, note, position, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [parentKey, key, label, 'user', note, pos, mmCurrentUser(req)]);
+        res.json({ ok: true, node: { id: r.insertId, parentKey, key, label, type: 'user', note, position: pos } });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/mindmap/node', async (req, res) => {
+    let p = await getPool();
+    if (!p) return res.status(500).json({ error: 'No database' });
+    const nodeKey = req.body.key;
+    const id = req.body.id;
+    const note = req.body.note;
+    const label = req.body.label;
+    try {
+        if (typeof note === 'string') {
+            // Upsert note by node key (works for app nodes that have no row yet)
+            await p.query(
+                'INSERT INTO mindmap_nodes (parent_key, node_key, label, node_type, note, position, created_by) VALUES (\'\', ?, ?, \'app\', ?, 0, \'\') ON DUPLICATE KEY UPDATE note = VALUES(note), label = VALUES(label), updated_at = CURRENT_TIMESTAMP',
+                [nodeKey, label != null ? label : (nodeKey === 'income-statement' ? 'P&L' : nodeKey), note]);
+            return res.json({ ok: true });
+        }
+        if (typeof label === 'string' && id != null) {
+            await p.query('UPDATE mindmap_nodes SET label = ? WHERE id = ?', [label, id]);
+            return res.json({ ok: true });
+        }
+        return res.status(400).json({ error: 'Nothing to update' });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/mindmap/node/:id', async (req, res) => {
+    let p = await getPool();
+    if (!p) return res.status(500).json({ error: 'No database' });
+    const id = req.params.id;
+    try {
+        await p.query('DELETE FROM mindmap_nodes WHERE node_type = \'user\' AND id = ?', [id]);
+        res.json({ ok: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
