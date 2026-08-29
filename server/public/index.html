@@ -183,11 +183,27 @@ tbody tr.detail-row td { padding:0; }
 .clickable-item { cursor:pointer; color:var(--link); }
 .clickable-item:hover { text-decoration:underline; }
 #gpTableWrap .sortable .sort-arrow { display:inline-block; font-size:10px; margin-left:2px; color:var(--accent); font-weight:700; }
-/* ── Mindmap (horizontal tree) ── */
-.mm-scroll { overflow:auto; position:relative; padding:6px; }
-.mm-canvas { position:relative; margin:0; }
+/* ── Mindmap Builder ── */
+.mm-stage { position:relative; overflow:hidden; height:72vh; min-height:420px;
+  background:radial-gradient(circle at 18% 28%, rgba(37,99,235,.06), transparent 46%), var(--bg);
+  cursor:grab; user-select:none; touch-action:none; }
+.mm-stage.panning { cursor:grabbing; }
+.mm-world { position:absolute; top:0; left:0; transform-origin:0 0; will-change:transform; }
+.mm-canvas { position:relative; }
 .mm-lines { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
 .mm-lines path { fill:none; stroke-linecap:round; }
+.mm-tb-sep { width:1px; height:24px; background:var(--border); display:inline-block; margin:0 4px; }
+.mm-zoom-pct { min-width:56px; }
+.mm-save-flash { position:absolute; top:10px; right:14px; z-index:20; background:#10B981; color:#fff;
+  padding:6px 14px; border-radius:8px; font-size:12px; font-weight:600; opacity:0; transition:opacity .3s; pointer-events:none; box-shadow:0 4px 12px rgba(0,0,0,.2); }
+.mm-name-inline { width:100%; box-sizing:border-box; border:1.5px solid var(--accent,#3b82f6); border-radius:6px;
+  padding:1px 5px; font:inherit; font-weight:700; font-size:13px; background:#fff; color:var(--text); outline:none; }
+.mm-ghost { position:fixed; z-index:2000; opacity:.92; pointer-events:none;
+  box-shadow:0 18px 50px rgba(0,0,0,.35); transform:rotate(2deg); }
+.mm-dropline { position:fixed; z-index:1999; height:3px; border-radius:3px; background:var(--accent,#3b82f6); pointer-events:none;
+  box-shadow:0 0 8px rgba(59,130,246,.9); transform-origin:left center; }
+.mm-card.dragging { opacity:.35; }
+.mm-card.drop-target { outline:3px dashed var(--accent,#3b82f6); outline-offset:3px; }
 /* cards */
 .mm-card { position:absolute; z-index:2; box-sizing:border-box;
   width:220px; height:60px; display:flex; align-items:center; gap:10px; padding:0 14px;
@@ -227,6 +243,8 @@ tbody tr.detail-row td { padding:0; }
 .mm-acts .mm-a-note:hover { background:#2563EB; color:#fff; }
 .mm-acts .mm-a-add { color:#10B981; }
 .mm-acts .mm-a-add:hover { background:#10B981; color:#fff; }
+.mm-acts .mm-a-sib { color:#8B5CF6; }
+.mm-acts .mm-a-sib:hover { background:#8B5CF6; color:#fff; }
 .mm-acts .mm-a-del { color:#DC2626; }
 .mm-acts .mm-a-del:hover { background:#DC2626; color:#fff; }
 /* legend */
@@ -2330,28 +2348,37 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       </div>
     </div>
 
-    <!-- MINDMAP MIGRATION -->
+    <!-- MINDMAP BUILDER -->
     <div class="page-content hidden" id="page-mindmap">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
-        <h2 class="page-title" style="margin:0">Mindmap Migration</h2>
-        <div style="display:flex;gap:8px;align-items:center">
-          <button class="btn-export" onclick="mmAddNode(0)">+ Add Custom Node</button>
-          <button class="btn-refresh" onclick="loadMindmap()" title="Refresh">&#8635;</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+        <h2 class="page-title" style="margin:0">Mindmap Builder</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="btn-export" onclick="mmAddNode('')">+ Add Category</button>
+          <button class="btn-refresh" onclick="mmExpandAll()" title="Expand all">&#8862; Expand</button>
+          <button class="btn-refresh" onclick="mmCollapseAll()" title="Collapse all">&#8863; Collapse</button>
+          <span class="mm-tb-sep"></span>
+          <button class="btn-refresh" onclick="mmZoomBy(-.2)" title="Zoom out">&#8722;</button>
+          <button class="btn-refresh mm-zoom-pct" id="mmZoomPct" onclick="mmSetZoom(1)" title="Reset zoom">100%</button>
+          <button class="btn-refresh" onclick="mmZoomBy(.2)" title="Zoom in">&#43;</button>
+          <button class="btn-refresh" onclick="mmResetView()" title="Reset view">&#9312; Fit</button>
+          <span class="mm-tb-sep"></span>
+          <button class="btn-refresh" onclick="loadMindmap()" title="Reload saved mindmap">&#8635; Load</button>
+          <button class="btn-export" onclick="mmSave()" title="Save mindmap to database">&#128190; Save</button>
         </div>
       </div>
       <div class="table-card" id="mindmapWrap">
-        <div class="mm-scroll" id="mmScroll">
-          <div class="mm-canvas" id="mmCanvas">
+        <div class="mm-stage" id="mmStage">
+          <div class="mm-world" id="mmWorld">
             <svg class="mm-lines" id="mmLines"><defs></defs></svg>
+            <div class="mm-canvas" id="mmCanvas"></div>
           </div>
         </div>
         <div class="mm-legend" id="mmLegend" style="display:none">
-          <span class="lg"><span class="sw" style="background:linear-gradient(135deg,#2563EB,#8B5CF6)"></span> Mindmap Migration (root)</span>
-          <span class="lg"><span class="sw" style="background:#E7EEFF"></span> Main modules (level 1)</span>
-          <span class="lg"><span class="sw" style="background:#E8FBF2"></span> Sub-nodes (level 2)</span>
-          <span class="lg"><span class="sw" style="background:#FFF3E6"></span> Deeper / custom nodes</span>
-          <span class="lg mm-hint">Use the &#8834;/&#8835; circle to expand/collapse, &#9998; to add a note on any node, + to add a child.</span>
-          <span class="lg mm-hint">The root always stays open; expand a card to reveal its children.</span>
+          <span class="lg"><span class="sw" style="background:linear-gradient(135deg,#2563EB,#8B5CF6)"></span> Legacy Automotive (root)</span>
+          <span class="lg"><span class="sw" style="background:#E7EEFF"></span> Main categories</span>
+          <span class="lg"><span class="sw" style="background:#E8FBF2"></span> Level 2</span>
+          <span class="lg"><span class="sw" style="background:#FFF3E6"></span> Level 3+ / custom</span>
+          <span class="lg mm-hint">Drag a card to reorder / re-parent. Click a name to edit. Ctrl+wheel or &#8722;/&#43; to zoom; drag empty space to pan. &#9998; = note.</span>
         </div>
         <div class="mm-loading" id="mmLoader"><span class="mm-spin"></span>&nbsp; Loading...</div>
       </div>
@@ -2755,169 +2782,105 @@ function populateDashMonths() {
     }).catch(() => {});
 }
 
-/* ── Mindmap Migration ── */
-let _mmState = { nodes: [], open: {} };
+/* ── Mindmap Builder ── */
+var _mmState = { nodes: [], open: {}, zoom: 1, panX: 16, panY: 12 };
+var ROOT_KEY = 'legacy-automotive';
 
-const MM = {
-    CARD_W: 220, CARD_H: 60,   // node card size
-    HG: 170,                   // horizontal gap between columns
-    VG: 34,                    // minimum vertical gap between sibling slots
-    XM: 60, YM: 46             // canvas margins
+var MM = {
+    CARD_W: 224, CARD_H: 58,
+    HG: 180,
+    VG: 34,
+    XM: 60, YM: 46
 };
-const ROOT_KEY = '__root__';
 
-const MM_LEVELS = [
-    { bg:'#E7EEFF', bd:'#2563EB' },  // level 1  (main modules)
-    { bg:'#E8FBF2', bd:'#10B981' },  // level 2
-    { bg:'#FFF3E6', bd:'#F59E0B' },  // level 3
-    { bg:'#F6E9FF', bd:'#A855F7' },  // level 4
-    { bg:'#FFE9F2', bd:'#EC4899' },  // level 5+
+var MM_LEVELS = [
+    { bg:'#E7EEFF', bd:'#2563EB' },
+    { bg:'#E8FBF2', bd:'#10B981' },
+    { bg:'#FFF3E6', bd:'#F59E0B' },
+    { bg:'#F6E9FF', bd:'#A855F7' },
+    { bg:'#FFE9F2', bd:'#EC4899' }
 ];
-function mmLevel(depth) { const i = Math.min(Math.max(depth-1,0), MM_LEVELS.length-1); return MM_LEVELS[i]; }
+function mmLevel(depth) { var i = Math.min(Math.max(depth-1,0), MM_LEVELS.length-1); return MM_LEVELS[i]; }
 
-const MM_META = {
-    step2:              { label:'Scan',          color:'#6366F1', icon:'<circle cx="8" cy="12" r="1.5"/><path d="M4 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M20 17v2a2 2 0 0 1-2 2h-2M7 20H5a2 2 0 0 1-2-2v-2M8 12h8"/>' },
-    step3:              { label:'Review',        color:'#8B5CF6', icon:'<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>' },
-    dashboard:          { label:'Dashboard',     color:'#06B6D4', icon:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
-    items:              { label:'Profitability', color:'#10B981', icon:'<path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/>' },
-    sales:              { label:'Sales',         color:'#F59E0B', icon:'<circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/><path d="M2 3h2l2.6 12.4A2 2 0 0 0 8.6 17h8.9a2 2 0 0 0 2-1.6L21 7H6"/>' },
-    expenses:           { label:'Expenses',      color:'#EF4444', icon:'<path d="M21 12V7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/>' },
-    'income-statement': { label:'P&L',           color:'#3B82F6', icon:'<path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16l-3-2-2 2-3-2-3 2-3-2z"/>' },
-    workshop:           { label:'Workshop',      color:'#F97316', icon:'<path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/>' },
-    booking:            { label:'Booking',       color:'#EC4899', icon:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9.5h18"/>' },
-    settings:           { label:'Settings',      color:'#64748B', icon:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>' },
-    mindmap:            { label:'Mindmap',       color:'#14B8A6', icon:'<circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M8.8 7.4 9.7 9.6M15.2 7.4l-.9 2.2M8.8 16.6l1.2-1.8M15.2 16.6l-1.2-1.8"/>' },
-    _custom:            { label:'Custom',        color:'#A855F7', icon:'<path d="M12 5v14M5 12h14"/>' }
+var MM_META = {
+    dashboard:     { color:'#06B6D4', icon:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
+    profitability: { color:'#10B981', icon:'<path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/>' },
+    sales:         { color:'#F59E0B', icon:'<circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/><path d="M2 3h2l2.6 12.4A2 2 0 0 0 8.6 17h8.9a2 2 0 0 0 2-1.6L21 7H6"/>' },
+    expenses:      { color:'#EF4444', icon:'<path d="M21 12V7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/>' },
+    pl:            { color:'#3B82F6', icon:'<path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16l-3-2-2 2-3-2-3 2-3-2z"/>' },
+    _generic:      { color:'#64748B', icon:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>' }
 };
+function mmMeta(node) { return MM_META[node.key] || MM_META._generic; }
 
-function mmMeta(node) { return MM_META[node.key] || (node.type === 'user' ? MM_META._custom : { label: node.label, color:'#64748B', icon:'<path d="M12 5v14M5 12h14"/>' }); }
-
-async function loadMindmap() {
-    let loader = document.getElementById('mmLoader');
-    if (loader) loader.style.display = 'block';
-    try {
-        let r = await fetch('/api/mindmap').then(x => x.json());
-        if (r.error && !r.nodes) { mmShowEmpty('Error: ' + esc(r.error)); return; }
-        _mmState.nodes = r.nodes || [];
-        mmRender();
-    } catch (e) {
-        mmShowEmpty('Failed to load: ' + esc(e.message));
-    } finally {
-        if (loader) loader.style.display = 'none';
-    }
-}
-
-function mmShowEmpty(msg) {
-    let canvas = document.getElementById('mmCanvas');
-    let leg = document.getElementById('mmLegend');
-    if (leg) leg.style.display = 'none';
-    if (canvas) canvas.innerHTML = '<div class="mm-empty" style="padding:90px;text-align:center;color:var(--text2)">' + msg + '</div>';
-}
-
-function mmChildren(key) {
-    return _mmState.nodes.filter(n => (n.parentKey || '') === (key || '')).sort((a, b) => (a.position || 0) - (b.position || 0));
+function mmFindByKey(key) { var n = null; for (var i=0;i<_mmState.nodes.length;i++){ if(_mmState.nodes[i].key===key){ n=_mmState.nodes[i]; break; } } return n; }
+function mmChildren(key) { return _mmState.nodes.filter(function(n){ return (n.parentKey || '') === (key || ''); }).sort(function(a,b){ return (a.position||0)-(b.position||0); }); }
+function mmIsAncestor(aKey, bKey) {
+    var cur = mmFindByKey(bKey);
+    while (cur && cur.parentKey) { if (cur.parentKey === aKey) return true; cur = mmFindByKey(cur.parentKey); }
+    return false;
 }
 
 function mmLayout() {
-    const placed = [];
-    let tip = MM.YM;
-    function place(nodeKey, node, depth) {
-        const isRoot = nodeKey === ROOT_KEY;
-        const x = MM.XM + depth * (MM.CARD_W + MM.HG);
-        const allKids = isRoot ? mmChildren('') : mmChildren(nodeKey);
-        const kids = isRoot ? allKids : (_mmState.open[nodeKey] ? allKids : []);
-        const count = allKids.length;
+    var placed = [];
+    var tip = MM.YM;
+    var root = mmFindByKey(ROOT_KEY);
+    function place(node, depth) {
+        var key = node.key;
+        var x = MM.XM + depth * (MM.CARD_W + MM.HG);
+        var allKids = mmChildren(key);
+        var isRoot = key === ROOT_KEY;
+        var kids = isRoot ? allKids : (_mmState.open[key] ? allKids : []);
+        var count = allKids.length;
         if (kids.length) {
-            const subtops = kids.map(k => place(k.key, k, depth + 1).top);
-            const ctop = (subtops[0] + subtops[subtops.length - 1]) / 2;
-            const top = ctop - MM.CARD_H / 2;
-            placed.push({ key: nodeKey, node, isRoot, depth, x, top, count, hasKids: count > 0, isOpen: isRoot || !!_mmState.open[nodeKey] });
+            var tops = kids.map(function(k){ return place(k, depth+1).top; });
+            var ctop = (tops[0] + tops[tops.length-1]) / 2;
+            var top = ctop - MM.CARD_H / 2;
+            placed.push({ key:key, node:node, isRoot:isRoot, depth:depth, x:x, top:top, count:count, hasKids:count>0, isOpen:isRoot || !!_mmState.open[key] });
             return { top: ctop };
         } else {
-            const top = tip; tip += MM.VG + MM.CARD_H;
-            placed.push({ key: nodeKey, node, isRoot, depth, x, top, count, hasKids: count > 0, isOpen: isRoot || !!_mmState.open[nodeKey] });
-            return { top: top + MM.CARD_H / 2 };
+            var top = tip; tip += MM.VG + MM.CARD_H;
+            placed.push({ key:key, node:node, isRoot:isRoot, depth:depth, x:x, top:top, count:count, hasKids:count>0, isOpen:isRoot || !!_mmState.open[key] });
+            return { top: top + MM.CARD_H/2 };
         }
     }
-    place(ROOT_KEY, null, 0);
-    let maxBottom = 0, maxRight = 0;
-    placed.forEach(p => {
+    if (root) place(root, 0);
+    var maxBottom = 0, maxRight = 0;
+    placed.forEach(function(p){
         if (p.top + MM.CARD_H > maxBottom) maxBottom = p.top + MM.CARD_H;
         if (p.x + MM.CARD_W > maxRight) maxRight = p.x + MM.CARD_W;
     });
-    return { placed, W: maxRight + MM.XM, H: maxBottom + MM.YM };
-}
-
-function mmRender() {
-    let canvas = document.getElementById('mmCanvas');
-    if (!canvas) return;
-    let leg = document.getElementById('mmLegend');
-    if (leg) leg.style.display = 'flex';
-    if (!mmChildren('').length) { mmShowEmpty('No nodes yet. Use "+ Add Custom Node" to begin.'); return; }
-
-    const { placed, W, H } = mmLayout();
-    canvas.style.width = W + 'px';
-    canvas.style.height = H + 'px';
-
-    const pos = {};
-    placed.forEach(p => pos[p.key] = p);
-    const rootP = pos[ROOT_KEY];
-
-    let paths = '', cards = '';
-    for (const p of placed) {
-        if (!p.isRoot) {
-            const pk = p.node.parentKey; // '' for level-1 modules
-            const par = pk === '' ? rootP : pos[pk];
-            const px = par.x + MM.CARD_W;
-            const py = par.top + MM.CARD_H / 2;
-            const cx = p.x;
-            const cy = p.top + MM.CARD_H / 2;
-            const color = pk === '' ? '#7C3AED' : mmMeta(pos[pk].node).color;
-            paths += mmBezier(px, py, cx, cy, color);
-        }
-        cards += mmCardHtml(p);
-    }
-
-    canvas.innerHTML = '<svg class="mm-lines" width="' + W + '" height="' + H + '">' + paths + '</svg>' + cards;
-    mmAttachCanvas();
-    mmCenterScroll(H);
+    return { placed:placed, W:maxRight + MM.XM, H:maxBottom + MM.YM };
 }
 
 function mmBezier(px, py, cx, cy, color) {
-    const h = (cx - px) / 2;
+    var h = (cx - px) / 2;
     return '<path d="M' + px + ' ' + py + ' C ' + (px + h) + ' ' + py + ', ' + (cx - h) + ' ' + cy + ', ' + cx + ' ' + cy + '" stroke="' + color + '" stroke-width="2.2" opacity="0.5"/>';
 }
 
 function mmCardHtml(p) {
-    const n = p.node;
-    const isRoot = p.isRoot;
-    const lvl = mmLevel(p.depth);
-    const meta = isRoot ? null : mmMeta(n);
-    const hasNote = !isRoot && n.note && String(n.note).trim();
-
-    let ic, label, metaHtml = '', acts = '', toggle = '';
+    var n = p.node, isRoot = p.isRoot, lvl = mmLevel(p.depth);
+    var meta = isRoot ? null : mmMeta(n);
+    var hasNote = !isRoot && n.note && String(n.note).trim();
+    var ic, label, metaHtml = '', acts = '', toggle = '';
     if (isRoot) {
         ic = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8h14M8 5l4-3 4 3M6 14c0-2 5-3 6-3s6 1 6 3M8 21c0 2 12 2 12 0"/></svg>';
-        label = 'Mindmap Migration';
-        metaHtml = '<span class="mm-meta" style="color:rgba(255,255,255,.8)">Business &amp; ERP Tool</span>';
+        label = 'Legacy Automotive';
+        metaHtml = '<span class="mm-meta" style="color:rgba(255,255,255,.85)">Business &amp; ERP Suite</span>';
     } else {
         ic = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (meta.icon || '') + '</svg>';
         label = n.label;
-        const custom = n.type === 'user' ? '<span class="mm-tag-custom">Custom</span>' : '';
-        const cnt = p.hasKids ? '<span class="mm-count">' + (p.isOpen ? '&#9662; ' : '&#9656; ') + p.count + '</span>' : '';
-        metaHtml = '<span class="mm-meta">' + custom + cnt + '</span>';
+        var cnt = p.hasKids ? '<span class="mm-count">' + (p.isOpen ? '\u25BE ' : '\u25B8 ') + p.count + '</span>' : '';
+        metaHtml = '<span class="mm-meta">' + cnt + '</span>';
         acts = '<span class="mm-acts">' +
             '<button class="mm-a-note" data-mm="note" data-key="' + n.key + '" title="Add / edit note (askusertool)">&#9998;</button>' +
-            '<button class="mm-a-add" data-mm="add" data-key="' + n.key + '" title="Add child node">+</button>' +
-            (n.type === 'user' ? '<button class="mm-a-del" data-mm="del" data-key="' + n.key + '" data-id="' + n.id + '" title="Delete node">&#10005;</button>' : '') +
+            '<button class="mm-a-add" data-mm="add" data-key="' + n.key + '" title="Add child">+</button>' +
+            '<button class="mm-a-sib" data-mm="sib" data-key="' + n.key + '" title="Add sibling">&#8801;</button>' +
+            (isRoot ? '' : '<button class="mm-a-del" data-mm="del" data-key="' + n.key + '" title="Delete node">&#10005;</button>') +
         '</span>';
-        if (p.hasKids) {
-            toggle = '<span class="mm-toggle" data-mm="toggle" data-key="' + n.key + '" style="background:' + meta.color + '" title="' + (p.isOpen ? 'Collapse' : 'Expand') + '">' + (p.isOpen ? '\u2212' : '+') + '</span>';
-        }
+        if (p.hasKids) { toggle = '<span class="mm-toggle" data-mm="toggle" data-key="' + n.key + '" style="background:' + meta.color + '" title="' + (p.isOpen ? 'Collapse' : 'Expand') + '">' + (p.isOpen ? '\u2212' : '+') + '</span>'; }
     }
-
-    const style = isRoot ? '' : ('background:' + lvl.bg + ';border-left:5px solid ' + lvl.bd + ';');
-    const cls = 'mm-card' + (isRoot ? ' mm-root' : '') + (p.hasKids ? ' has-children' : '') + (hasNote ? ' has-note' : '');
+    var style = isRoot ? '' : ('background:' + lvl.bg + ';border-left:5px solid ' + lvl.bd + ';');
+    var cls = 'mm-card' + (isRoot ? ' mm-root' : '') + (hasNote ? ' has-note' : '');
     return '<div class="' + cls + '" data-key="' + (isRoot ? ROOT_KEY : n.key) + '" data-mm="card" style="left:' + p.x + 'px;top:' + p.top + 'px;' + style + '">' +
         toggle + acts +
         '<span class="mm-ic" style="background:' + (isRoot ? 'rgba(255,255,255,.22)' : meta.color) + '">' + ic + '</span>' +
@@ -2925,96 +2888,331 @@ function mmCardHtml(p) {
         '</div>';
 }
 
-function mmAttachCanvas() {
-    let canvas = document.getElementById('mmCanvas');
-    if (!canvas || canvas.dataset.mmBound) return;
-    canvas.dataset.mmBound = '1';
-    canvas.addEventListener('click', (e) => {
-        const el = e.target.closest('[data-mm]');
-        if (el) {
-            const act = el.getAttribute('data-mm');
-            const key = el.getAttribute('data-key');
-            e.stopPropagation();
-            e.preventDefault();
-            if (act === 'toggle' || act === 'card') mmToggle(key);
-            else if (act === 'note') mmOpenNote(key);
-            else if (act === 'add') mmOpenAdd(key);
-            else if (act === 'del') mmRemoveNode(Number(el.getAttribute('data-id')));
+function mmRender() {
+    var canvas = document.getElementById('mmCanvas');
+    if (!canvas) return;
+    var leg = document.getElementById('mmLegend');
+    if (leg) leg.style.display = 'flex';
+    var root = mmFindByKey(ROOT_KEY);
+    if (!root || !_mmState.nodes.length) { mmShowEmpty('No mindmap data. Click "Load" or "+ Add Category" to begin.'); return; }
+    var L = mmLayout();
+    canvas.style.width = L.W + 'px';
+    canvas.style.height = L.H + 'px';
+    var pos = {}; L.placed.forEach(function(p){ pos[p.key] = p; });
+    var paths = '', cards = '';
+    for (var i=0;i<L.placed.length;i++) {
+        var p = L.placed[i];
+        if (!p.isRoot) {
+            var par = pos[p.node.parentKey];
+            var color = p.node.parentKey === ROOT_KEY ? '#7C3AED' : mmMeta(par.node).color;
+            paths += mmBezier(par.x + MM.CARD_W, par.top + MM.CARD_H/2, p.x, p.top + MM.CARD_H/2, color);
+        }
+        cards += mmCardHtml(p);
+    }
+    canvas.innerHTML = '<svg class="mm-lines" width="' + L.W + '" height="' + L.H + '" viewBox="0 0 ' + L.W + ' ' + L.H + '">' + paths + '</svg>' + cards;
+    mmApplyTransform();
+    mmBindOnce();
+}
+
+function mmShowEmpty(msg) {
+    var canvas = document.getElementById('mmCanvas');
+    var leg = document.getElementById('mmLegend');
+    if (leg) leg.style.display = 'none';
+    if (canvas) canvas.innerHTML = '<div class="mm-empty" style="padding:90px;text-align:center;color:var(--text2)">' + msg + '</div>';
+}
+
+function mmApplyTransform() {
+    var world = document.getElementById('mmWorld');
+    if (world) world.style.transform = 'translate(' + _mmState.panX + 'px,' + _mmState.panY + 'px) scale(' + _mmState.zoom + ')';
+    var pct = document.getElementById('mmZoomPct');
+    if (pct) pct.innerHTML = Math.round(_mmState.zoom * 100) + '%';
+}
+function mmSetZoom(z, pivotX, pivotY) {
+    z = Math.min(2.5, Math.max(0.3, z));
+    var stage = document.getElementById('mmStage');
+    if (!stage) return;
+    var sr = stage.getBoundingClientRect();
+    if (pivotX === undefined) { pivotX = sr.left + sr.width/2; pivotY = sr.top + sr.height/2; }
+    var old = _mmState.zoom;
+    var wx = (pivotX - sr.left - _mmState.panX) / old;
+    var wy = (pivotY - sr.top - _mmState.panY) / old;
+    _mmState.zoom = z;
+    _mmState.panX = pivotX - sr.left - z * wx;
+    _mmState.panY = pivotY - sr.top - z * wy;
+    mmApplyTransform();
+}
+function mmZoomBy(d) { var stage = document.getElementById('mmStage'); if(!stage) return; var sr = stage.getBoundingClientRect(); mmSetZoom(_mmState.zoom + d, sr.left + sr.width/2, sr.top + sr.height/2); }
+function mmZoomAt(e, factor) { mmSetZoom(_mmState.zoom * factor, e.clientX, e.clientY); }
+function mmResetView() {
+    var stage = document.getElementById('mmStage'); if(!stage) return;
+    _mmState.zoom = 1; _mmState.panX = 16; _mmState.panY = 12;
+    var world = document.getElementById('mmWorld');
+    if (world) world.style.transform = 'translate(' + _mmState.panX + 'px,' + _mmState.panY + 'px) scale(1)';
+    var L = (function(){ try{ return mmLayout(); }catch(e){ return { W:0,H:0 }; } })();
+    if (L.W) {
+        var sr = stage.getBoundingClientRect();
+        _mmState.panX = Math.max(16, (sr.width - L.W) / 2);
+        _mmState.panY = Math.max(12, (sr.height - L.H) / 2 + 20);
+    }
+    mmApplyTransform();
+}
+
+function mmBindOnce() {
+    var canvas = document.getElementById('mmCanvas');
+    if (!canvas) return;
+    var stage = document.getElementById('mmStage');
+    if (stage && !stage.dataset.mmBound) {
+        stage.dataset.mmBound = '1';
+        stage.addEventListener('mousedown', function(e){
+            var card = e.target.closest('.mm-card');
+            if (card) {
+                var ia = e.target.closest('.mm-acts') || e.target.closest('.mm-toggle') || e.target.closest('.mm-name') || e.target.closest('input');
+                if (!ia) mmStartDrag(e, card);
+                return;
+            }
+            mmStartPan(e);
+        });
+        stage.addEventListener('wheel', function(e){ if (e.ctrlKey) { e.preventDefault(); mmZoomAt(e, e.deltaY < 0 ? 1.12 : 0.89); } }, { passive:false });
+    }
+    if (canvas && !canvas.dataset.mmBound) {
+        canvas.dataset.mmBound = '1';
+        canvas.addEventListener('click', function(e){
+            var btn = e.target.closest('[data-mm]');
+            if (btn) {
+                var act = btn.getAttribute('data-mm'), key = btn.getAttribute('data-key');
+                e.stopPropagation(); e.preventDefault();
+                if (act === 'toggle') mmToggle(key);
+                else if (act === 'note') mmOpenNote(key);
+                else if (act === 'add') mmAddChild(key);
+                else if (act === 'sib') mmAddSibling(key);
+                else if (act === 'del') mmDeleteNode(key);
+                return;
+            }
+            var nm = e.target.closest('.mm-name');
+            if (nm) { var card = nm.closest('.mm-card'); if (card) mmStartEdit(card); }
+        });
+    }
+}
+
+function mmStartPan(e) {
+    var stage = document.getElementById('mmStage'); if (!stage) return;
+    var sx = e.clientX, sy = e.clientY, startX = _mmState.panX, startY = _mmState.panY;
+    stage.classList.add('panning');
+    function onMove(ev){ _mmState.panX = startX + (ev.clientX - sx); _mmState.panY = startY + (ev.clientY - sy); mmApplyTransform(); }
+    function onUp(){ stage.classList.remove('panning'); window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+}
+
+function mmStartDrag(e, card) {
+    var key = card.getAttribute('data-key');
+    if (key === ROOT_KEY) return;
+    var node = mmFindByKey(key); if (!node) return;
+    var srcX = e.clientX, srcY = e.clientY;
+    var started = false, ghost = null, dropline = null, dropCtx = null;
+    var offsetX = 0, offsetY = 0;
+    var rect0 = card.getBoundingClientRect();
+    function makeGhost(){
+        started = true; card.classList.add('dragging');
+        offsetX = srcX - rect0.left; offsetY = srcY - rect0.top;
+        ghost = document.createElement('div'); ghost.className = 'mm-ghost';
+        ghost.innerHTML = card.innerHTML;
+        ghost.style.left = rect0.left + 'px'; ghost.style.top = rect0.top + 'px';
+        ghost.style.width = rect0.width + 'px'; ghost.style.height = rect0.height + 'px';
+        document.body.appendChild(ghost);
+        dropline = document.createElement('div'); dropline.className = 'mm-dropline'; dropline.style.display = 'none';
+        document.body.appendChild(dropline);
+    }
+    function clearTargets(){
+        var cs = document.querySelectorAll('#mmCanvas .mm-card.drop-target');
+        for (var i=0;i<cs.length;i++) cs[i].classList.remove('drop-target');
+        if (dropline) dropline.style.display = 'none';
+    }
+    function updateDrop(ev){
+        clearTargets();
+        var cards = document.querySelectorAll('#mmCanvas .mm-card');
+        var target = null, targetEl = null;
+        for (var i=0;i<cards.length;i++){
+            var c = cards[i]; if (c === card) continue;
+            var r = c.getBoundingClientRect();
+            if (ev.clientX >= r.left-6 && ev.clientX <= r.right+6 && ev.clientY >= r.top-6 && ev.clientY <= r.bottom+6) { target = c; targetEl = c; }
+        }
+        if (target && !mmIsAncestor(key, target.getAttribute('data-key'))) {
+            targetEl.classList.add('drop-target');
+            dropCtx = { type:'reparent', key: target.getAttribute('data-key') };
             return;
         }
-        const card = e.target.closest('.mm-card');
-        if (card && !card.classList.contains('mm-root')) mmToggle(card.getAttribute('data-key'));
-    });
+        if (target && mmIsAncestor(key, target.getAttribute('data-key'))) {
+            dropCtx = null; return;
+        }
+        var siblings = mmChildren(node.parentKey).filter(function(s){ return s.key !== key; }).map(function(s){ return s.key; });
+        var others = [];
+        for (var j=0;j<siblings.length;j++){
+            var elc = document.querySelector('.mm-card[data-key="' + siblings[j] + '"]');
+            if (elc) others.push({ key: siblings[j], r: elc.getBoundingClientRect() });
+        }
+        if (!others.length) { dropCtx = null; return; }
+        var ri = 0; for (var k=0;k<others.length;k++){ if (ev.clientY > others[k].r.top + others[k].r.height/2) ri++; }
+        var y;
+        if (ri === 0) y = others[0].r.top - 3;
+        else if (ri >= others.length) y = others[others.length-1].r.bottom;
+        else y = (others[ri-1].r.bottom + others[ri].r.top) / 2;
+        var left = Math.min.apply(null, others.map(function(o){ return o.r.left; }));
+        var right = Math.max.apply(null, others.map(function(o){ return o.r.right; }));
+        dropline.style.display = 'block';
+        dropline.style.left = left + 'px'; dropline.style.top = y + 'px'; dropline.style.width = (right - left) + 'px';
+        var newKeys = others.map(function(o){ return o.key; });
+        newKeys.splice(ri, 0, key);
+        dropCtx = { type:'reorder', parentKey: node.parentKey, keys: newKeys };
+    }
+    function onMove(ev){
+        if (!started){ if (Math.abs(ev.clientX-srcX) + Math.abs(ev.clientY-srcY) < 5) return; makeGhost(); }
+        if (ghost){ ghost.style.left = (ev.clientX - offsetX) + 'px'; ghost.style.top = (ev.clientY - offsetY) + 'px'; }
+        updateDrop(ev);
+    }
+    function onUp(ev){
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (ghost) ghost.remove();
+        if (dropline) dropline.remove();
+        clearTargets();
+        card.classList.remove('dragging');
+        var ctx = dropCtx;
+        dropCtx = null;
+        if (!started || !ctx) return;
+        if (ctx.type === 'reparent' && ctx.key !== key) {
+            mmReorder({ key:key, parentKey:ctx.key, position: mmChildren(ctx.key).length });
+            _mmState.open[ctx.key] = true;
+            loadMindmap();
+        } else if (ctx.type === 'reorder') {
+            mmReorder({ parentKey:ctx.parentKey, keys:ctx.keys });
+            _mmState.open[ctx.parentKey] = true;
+            loadMindmap();
+        }
+    }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
 }
 
-function mmCenterScroll(H) {
-    let sc = document.getElementById('mmScroll');
-    if (!sc) return;
-    sc.scrollLeft = 0;
-    sc.scrollTop = Math.max(0, (H - sc.clientHeight) / 2);
+async function mmReorder(body) {
+    var r = await fetch('/api/mindmap/reorder', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) }).then(function(x){ return x.json(); });
+    if (r.error) alert('Error: ' + r.error);
 }
 
-function mmToggle(key) {
-    if (key === ROOT_KEY) return;
-    if (_mmState.open[key]) delete _mmState.open[key];
-    else _mmState.open[key] = true;
-    mmRender();
+function mmStartEdit(card) {
+    var key = card.getAttribute('data-key');
+    var node = mmFindByKey(key); if (!node) return;
+    var nameEl = card.querySelector('.mm-name'); if (!nameEl) return;
+    var input = document.createElement('input');
+    input.className = 'mm-name-inline'; input.value = node.label; input.size = Math.max(node.label.length + 2, 8);
+    nameEl.replaceWith(input); input.focus(); input.select();
+    var done = false;
+    var commit = function(save){
+        if (done) return; done = true;
+        var val = input.value.trim();
+        if (save && val && val !== node.label) {
+            fetch('/api/mindmap/node', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ key:key, label:val }) })
+                .then(function(x){ return x.json(); })
+                .then(function(r){ if (r.error) alert('Error: ' + r.error); loadMindmap(); })
+                .catch(function(){ loadMindmap(); });
+        } else {
+            loadMindmap();
+        }
+    };
+    input.addEventListener('keydown', function(ev){ ev.stopPropagation(); if (ev.key === 'Enter'){ ev.preventDefault(); commit(true); } else if (ev.key === 'Escape'){ commit(false); } });
+    input.addEventListener('blur', function(){ commit(true); });
+    input.addEventListener('click', function(ev){ ev.stopPropagation(); });
+    input.addEventListener('mousedown', function(ev){ ev.stopPropagation(); });
 }
 
-function mmReset() { _mmState.open = {}; mmRender(); }
-
-function mmFindByKey(key) { return _mmState.nodes.find(n => n.key === key); }
+function mmToggle(key) { if (key === ROOT_KEY) return; if (_mmState.open[key]) delete _mmState.open[key]; else _mmState.open[key] = true; mmRender(); }
+function mmExpandAll() { _mmState.nodes.forEach(function(n){ if (mmChildren(n.key).length) _mmState.open[n.key] = true; }); mmRender(); }
+function mmCollapseAll() { _mmState.open = {}; mmRender(); }
 
 function mmOpenNote(key) {
-    let n = mmFindByKey(key) || {};
-    let note = n.note || '';
-    let label = n.label || key;
+    var n = mmFindByKey(key) || {};
     mmPrompt({
-        title: 'Note for "' + label + '"',
-        subtitle: 'Type context / notes about this page. Saved to the database.',
-        note: note,
+        title: 'Note for "' + (n.label || key) + '"',
+        subtitle: 'Type notes / context about this node. This is the per-node note (askusertool).',
+        note: n.note || '',
         primary: 'Save Note',
-        onSave: async (val) => {
-            let body = { key: key, note: val };
-            let r = await fetch('/api/mindmap/node', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
+        onSave: async function(val){
+            var r = await fetch('/api/mindmap/node', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ key:key, note:val }) }).then(function(x){ return x.json(); });
             if (r.error) { alert('Error: ' + r.error); return; }
             loadMindmap();
         }
     });
 }
 
-function mmOpenAdd(parentKey) {
-    let parent = mmFindByKey(parentKey);
+function mmAddChild(key) {
+    var par = mmFindByKey(key);
     mmPrompt({
-        title: 'Add node under "' + (parent ? parent.label : 'root') + '"',
-        subtitle: 'Add a custom node to the mindmap. You can also add a note.',
-        label: '',
-        note: '',
-        showLabel: true,
+        title: 'Add child under "' + (par ? par.label : key) + '"',
+        subtitle: 'Create a new node. It is saved to the database on Save.',
+        label: '', showLabel: true, note: '',
         primary: 'Add Node',
-        onSave: async (labelVal, noteVal) => {
-            let body = { parentKey: parentKey, label: labelVal, note: noteVal || '' };
-            let r = await fetch('/api/mindmap/node', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
+        onSave: async function(labelVal, noteVal){
+            var r = await fetch('/api/mindmap/node', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ parentKey:key, label:labelVal, note:noteVal || '' }) }).then(function(x){ return x.json(); });
             if (r.error) { alert('Error: ' + r.error); return; }
-            _mmState.open[parentKey] = true;
-            loadMindmap();
+            _mmState.open[key] = true; loadMindmap();
         }
     });
 }
 
-function mmAddNode() { mmOpenAdd(''); }
+function mmAddSibling(key) {
+    var node = mmFindByKey(key); if (!node || key === ROOT_KEY) return;
+    mmPrompt({
+        title: 'Add sibling to "' + node.label + '"',
+        subtitle: 'Creates a new node in the same category.',
+        label: '', showLabel: true, note: '',
+        primary: 'Add Node',
+        onSave: async function(labelVal, noteVal){
+            var r = await fetch('/api/mindmap/node', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ parentKey:node.parentKey, label:labelVal, note:noteVal || '' }) }).then(function(x){ return x.json(); });
+            if (r.error) { alert('Error: ' + r.error); return; }
+            _mmState.open[node.parentKey] = true; loadMindmap();
+        }
+    });
+}
 
-async function mmRemoveNode(id) {
-    if (!confirm('Delete this node?')) return;
-    let r = await fetch('/api/mindmap/node/' + id, { method: 'DELETE' }).then(x => x.json());
+function mmAddNode() { mmAddChild(ROOT_KEY); }
+
+async function mmDeleteNode(key) {
+    var node = mmFindByKey(key); if (!node || key === ROOT_KEY) return;
+    if (!confirm('Delete "' + node.label + '" and all of its children?\nThis cannot be undone.')) return;
+    var r = await fetch('/api/mindmap/node/' + node.id, { method:'DELETE' }).then(function(x){ return x.json(); });
     if (r.error) { alert('Error: ' + r.error); return; }
     loadMindmap();
 }
 
+function mmSave() {
+    loadMindmap().then(function(){
+        var stage = document.getElementById('mmStage'); if (!stage) return;
+        var f = document.getElementById('mmSaveFlash');
+        if (!f) { f = document.createElement('div'); f.className = 'mm-save-flash'; f.id = 'mmSaveFlash'; stage.appendChild(f); }
+        f.textContent = 'Saved \u2713'; f.style.opacity = '1';
+        setTimeout(function(){ f.style.opacity = '0'; }, 1500);
+    });
+}
+
+async function loadMindmap() {
+    var loader = document.getElementById('mmLoader');
+    if (loader) loader.style.display = 'block';
+    try {
+        var r = await fetch('/api/mindmap').then(function(x){ return x.json(); });
+        if (r.error && !r.nodes) { mmShowEmpty('Error: ' + esc(r.error)); return; }
+        _mmState.nodes = r.nodes || [];
+        mmRender();
+    } catch (err) {
+        mmShowEmpty('Failed to load: ' + esc(err.message));
+    } finally {
+        if (loader) loader.style.display = 'none';
+    }
+}
+
 function mmPrompt(opts) {
-    let existing = document.querySelector('.mm-modal-overlay');
+    var existing = document.querySelector('.mm-modal-overlay');
     if (existing) existing.remove();
-    let ov = document.createElement('div');
+    var ov = document.createElement('div');
     ov.className = 'mm-modal-overlay';
     ov.innerHTML = '<div class="mm-modal">' +
         '<h3>' + esc(opts.title || '') + '</h3>' +
@@ -3026,16 +3224,16 @@ function mmPrompt(opts) {
             '<button class="mm-primary" id="mmSaveBtn">' + esc(opts.primary || 'Save') + '</button>' +
         '</div></div>';
     document.body.appendChild(ov);
-    ov.querySelector('#mmSaveBtn').addEventListener('click', async () => {
-        let labelVal = opts.showLabel ? (ov.querySelector('#mmLabel').value || '').trim() : null;
-        let noteVal = ov.querySelector('#mmNote').value;
+    ov.querySelector('#mmSaveBtn').addEventListener('click', async function(){
+        var labelVal = opts.showLabel ? (ov.querySelector('#mmLabel').value || '').trim() : null;
+        var noteVal = ov.querySelector('#mmNote').value;
         if (opts.showLabel && !labelVal) { alert('Label is required'); return; }
         ov.querySelector('#mmSaveBtn').disabled = true;
         await opts.onSave(labelVal, noteVal);
         ov.remove();
     });
-    ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
-    if (opts.note) { let ta = ov.querySelector('#mmNote'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    ov.addEventListener('click', function(e){ if (e.target === ov) ov.remove(); });
+    if (opts.note) { var ta = ov.querySelector('#mmNote'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     else if (opts.showLabel) ov.querySelector('#mmLabel').focus();
 }
 
