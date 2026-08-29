@@ -5787,42 +5787,66 @@ function nodeFromRow(r) {
 
 function doomedToArr(set) { const out = []; set.forEach(v => out.push(v)); return out; }
 
-// Seed hierarchy when the mindmap table is empty / root missing.
+// Seed hierarchy for the mindmap builder. New rows are added via a one-time
+// enrichment (see seedMindmapIfNeeded), so existing saved nodes are preserved.
 const MM_SEED = [
     { k: 'legacy-automotive', label: 'Legacy Automotive', parent: '', type: 'root', pos: 0 },
     { k: 'dashboard', label: 'Dashboard', parent: 'legacy-automotive', type: 'app', pos: 1 },
-    { k: 'dashboard-total-sales', label: 'Total Sales', parent: 'dashboard', type: 'seed', pos: 1 },
-    { k: 'dashboard-total-revenue', label: 'Total Revenue', parent: 'dashboard', type: 'seed', pos: 2 },
-    { k: 'dashboard-gross-profit', label: 'Gross Profit', parent: 'dashboard', type: 'seed', pos: 3 },
+    { k: 'dashboard-opening-stock', label: 'Opening Stock', parent: 'dashboard', type: 'seed', pos: 1 },
+    { k: 'dashboard-total-sales', label: 'Total Sales', parent: 'dashboard', type: 'seed', pos: 2 },
+    { k: 'dashboard-total-revenue', label: 'Total Revenue', parent: 'dashboard', type: 'seed', pos: 3 },
+    { k: 'dashboard-closing-stock', label: 'Closing Stock', parent: 'dashboard', type: 'seed', pos: 4 },
+    { k: 'dashboard-gross-profit', label: 'Gross Profit', parent: 'dashboard', type: 'seed', pos: 5 },
     { k: 'profitability', label: 'Profitability', parent: 'legacy-automotive', type: 'app', pos: 2 },
     { k: 'profitability-vehicles', label: 'Vehicles', parent: 'profitability', type: 'seed', pos: 1 },
-    { k: 'pv-closing-stock', label: 'Closing Stock', parent: 'profitability-vehicles', type: 'seed', pos: 1 },
+    { k: 'pv-opening-stock', label: 'Opening Stock', parent: 'profitability-vehicles', type: 'seed', pos: 1 },
     { k: 'pv-sales', label: 'Sales', parent: 'profitability-vehicles', type: 'seed', pos: 2 },
-    { k: 'pv-gp', label: 'GP', parent: 'profitability-vehicles', type: 'seed', pos: 3 },
+    { k: 'pv-closing-stock', label: 'Closing Stock', parent: 'profitability-vehicles', type: 'seed', pos: 3 },
+    { k: 'pv-gp', label: 'GP', parent: 'profitability-vehicles', type: 'seed', pos: 4 },
     { k: 'profitability-accessories', label: 'Accessories', parent: 'profitability', type: 'seed', pos: 2 },
-    { k: 'pa-sales', label: 'Sales', parent: 'profitability-accessories', type: 'seed', pos: 1 },
-    { k: 'pa-gp', label: 'GP', parent: 'profitability-accessories', type: 'seed', pos: 2 },
+    { k: 'pa-opening-stock', label: 'Opening Stock', parent: 'profitability-accessories', type: 'seed', pos: 1 },
+    { k: 'pa-sales', label: 'Sales', parent: 'profitability-accessories', type: 'seed', pos: 2 },
     { k: 'pa-closing-stock', label: 'Closing Stock', parent: 'profitability-accessories', type: 'seed', pos: 3 },
+    { k: 'pa-gp', label: 'GP', parent: 'profitability-accessories', type: 'seed', pos: 4 },
     { k: 'sales', label: 'Sales', parent: 'legacy-automotive', type: 'app', pos: 3 },
     { k: 'sales-accessories', label: 'Accessories', parent: 'sales', type: 'seed', pos: 1 },
     { k: 'sales-vehicle', label: 'Vehicle', parent: 'sales', type: 'seed', pos: 2 },
     { k: 'sales-workshop', label: 'Workshop', parent: 'sales', type: 'seed', pos: 3 },
     { k: 'sales-direct-income', label: 'Direct Income', parent: 'sales', type: 'seed', pos: 4 },
     { k: 'expenses', label: 'Expenses', parent: 'legacy-automotive', type: 'app', pos: 4 },
-    { k: 'pl', label: 'P&L', parent: 'legacy-automotive', type: 'app', pos: 5 }
+    { k: 'expenses-purchase', label: 'Purchase', parent: 'expenses', type: 'seed', pos: 1 },
+    { k: 'expenses-indirect', label: 'Indirect Expenses', parent: 'expenses', type: 'seed', pos: 2 },
+    { k: 'pl', label: 'P&L', parent: 'legacy-automotive', type: 'app', pos: 5 },
+    { k: 'pl-total-income', label: 'Total Income', parent: 'pl', type: 'seed', pos: 1 },
+    { k: 'pl-total-expenses', label: 'Total Expenses', parent: 'pl', type: 'seed', pos: 2 },
+    { k: 'pl-net-profit', label: 'Net Profit', parent: 'pl', type: 'seed', pos: 3 }
 ];
+const MM_SEED_VERSION = 'v2';
 
 async function seedMindmapIfNeeded(p) {
+    // Root missing -> fresh adoption: clear and seed the whole hierarchy.
     const [[root]] = await p.query(`SELECT node_key FROM mindmap_nodes WHERE node_key = 'legacy-automotive' LIMIT 1`);
-    if (root) return;
-    // Fresh feature adoption: clear any prior dev/test rows, then seed the hierarchy.
-    await p.query(`DELETE FROM mindmap_nodes`);
+    if (!root) {
+        await p.query(`DELETE FROM mindmap_nodes`);
+        for (const s of MM_SEED) {
+            await p.query(
+                `INSERT INTO mindmap_nodes (parent_key, node_key, label, node_type, position, created_by)
+                 VALUES (?, ?, ?, ?, ?, '') ON DUPLICATE KEY UPDATE node_key = node_key`,
+                [s.parent, s.k, s.label, s.type, s.pos]);
+        }
+        return;
+    }
+    // Root exists: apply one-time enrichment so existing DBs gain the new seeded
+    // leaves (opening stock, P&L, expenses) without re-adding on every reload.
+    const [[v]] = await p.query(`SELECT value FROM config WHERE name = 'mm_seed_version'`);
+    if (v && v.value === MM_SEED_VERSION) return;
     for (const s of MM_SEED) {
         await p.query(
             `INSERT INTO mindmap_nodes (parent_key, node_key, label, node_type, position, created_by)
              VALUES (?, ?, ?, ?, ?, '') ON DUPLICATE KEY UPDATE node_key = node_key`,
             [s.parent, s.k, s.label, s.type, s.pos]);
     }
+    await p.query(`INSERT INTO config (name, value) VALUES ('mm_seed_version', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)`, [MM_SEED_VERSION]);
 }
 
 app.get('/api/mindmap', async (req, res) => {

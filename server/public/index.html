@@ -252,6 +252,9 @@ tbody tr.detail-row td { padding:0; }
 .mm-legend .lg { display:flex; align-items:center; gap:6px; }
 .mm-legend .sw { width:14px; height:14px; border-radius:7px; }
 .mm-hint { color:var(--text2); font-size:12px; }
+.mm-card .mm-amt { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:700;
+  margin-top:3px; padding:2px 9px; border-radius:8px; border:1.6px solid transparent; width:fit-content; }
+.mm-card .mm-amt b { font-weight:800; font-size:9.5px; text-transform:uppercase; letter-spacing:.3px; opacity:.9; }
 /* loading & empty */
 .mm-loading { text-align:center; padding:60px; color:var(--text2); }
 .mm-spin { display:inline-block; width:26px; height:26px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:mmr .8s linear infinite; }
@@ -2783,8 +2786,41 @@ function populateDashMonths() {
 }
 
 /* ── Mindmap Builder ── */
-var _mmState = { nodes: [], open: {}, zoom: 1, panX: 16, panY: 12 };
+var _mmState = { nodes: [], open: {}, zoom: 1, panX: 16, panY: 12, amounts: {} };
 var ROOT_KEY = 'legacy-automotive';
+
+function mmMoney(v) {
+    var n = Math.round((Number(v) || 0) * 100) / 100;
+    var neg = n < 0 ? '-' : '';
+    var s = String(Math.abs(n)).split('.');
+    var intPart = s[0], dec = s[1] ? (s[1] + '00').slice(0, 2) : '00';
+    var last3 = intPart.slice(-3), rest = intPart.slice(0, -3);
+    if (rest) last3 = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last3;
+    return '₹' + neg + last3 + '.' + dec;
+}
+
+// map financial node key -> { v: amount, cl: color, ic: short label }
+var MM_AMOUNT_MAP = {
+    'dashboard-opening-stock':  ['opening_stock', '#0891B2', 'OS'],
+    'dashboard-total-sales':    ['sales',         '#0D9488', 'Sales'],
+    'dashboard-total-revenue':  ['revenue',       '#2563EB', 'Rev'],
+    'dashboard-closing-stock':  ['closing_stock', '#0891B2', 'CS'],
+    'dashboard-gross-profit':   ['gp',            '#16A34A', 'GP'],
+    'pv-opening-stock':  ['v_opening_stock', '#0891B2', 'OS'],
+    'pv-sales':          ['v_sales',         '#0D9488', 'Sales'],
+    'pv-closing-stock':  ['v_closing_stock', '#0891B2', 'CS'],
+    'pv-gp':             ['v_gp',            '#16A34A', 'GP'],
+    'pa-opening-stock':  ['a_opening_stock', '#0891B2', 'OS'],
+    'pa-sales':          ['a_sales',         '#0D9488', 'Sales'],
+    'pa-closing-stock':  ['a_closing_stock', '#0891B2', 'CS'],
+    'pa-gp':             ['a_gp',            '#16A34A', 'GP'],
+    'sales-accessories':   ['a_sales', '#0D9488', 'Acc'],
+    'sales-vehicle':       ['v_sales', '#2563EB', 'Veh'],
+    'sales-direct-income': ['direct_income', '#7C3AED', 'DI'],
+    'pl-total-income':   ['revenue',   '#2563EB', 'Income'],
+    'pl-total-expenses': ['purchases', '#DC2626', 'Exp'],
+    'pl-net-profit':     ['gp',        '#16A34A', 'Net']
+};
 
 var MM = {
     CARD_W: 224, CARD_H: 58,
@@ -2870,7 +2906,14 @@ function mmCardHtml(p) {
         ic = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (meta.icon || '') + '</svg>';
         label = n.label;
         var cnt = p.hasKids ? '<span class="mm-count">' + (p.isOpen ? '\u25BE ' : '\u25B8 ') + p.count + '</span>' : '';
-        metaHtml = '<span class="mm-meta">' + cnt + '</span>';
+        var amount = '';
+        if (!isRoot && (n.key in _mmState.amounts) && _mmState.amounts[n.key] != null) {
+            var mref = MM_AMOUNT_MAP[n.key];
+            var acolor = mref ? mref[1] : '#334155';
+            var albl = mref ? mref[2] : 'A';
+            amount = '<span class="mm-amt" style="color:' + acolor + ';border-color:' + acolor + '55"><b>' + esc(albl) + '</b> ' + mmMoney(_mmState.amounts[n.key]) + '</span>';
+        }
+        metaHtml = '<span class="mm-meta">' + cnt + amount + '</span>';
         acts = '<span class="mm-acts">' +
             '<button class="mm-a-note" data-mm="note" data-key="' + n.key + '" title="Add / edit note (askusertool)">&#9998;</button>' +
             '<button class="mm-a-add" data-mm="add" data-key="' + n.key + '" title="Add child">+</button>' +
@@ -3201,12 +3244,38 @@ async function loadMindmap() {
         var r = await fetch('/api/mindmap').then(function(x){ return x.json(); });
         if (r.error && !r.nodes) { mmShowEmpty('Error: ' + esc(r.error)); return; }
         _mmState.nodes = r.nodes || [];
+        loadAmounts();
         mmRender();
     } catch (err) {
         mmShowEmpty('Failed to load: ' + esc(err.message));
     } finally {
         if (loader) loader.style.display = 'none';
     }
+}
+
+async function loadAmounts() {
+    _mmState.amounts = {};
+    try {
+        var res = await Promise.all([
+            fetch('/api/dashboard').then(function(x){ return x.json(); }),
+            fetch('/api/dashboard?group=Vehicles').then(function(x){ return x.json(); }),
+            fetch('/api/dashboard?group=Accessories').then(function(x){ return x.json(); })
+        ]);
+        res.forEach(function(x){ if (x.error) { x = {}; } });
+        var o = res[0] || {}, v = res[1] || {}, a = res[2] || {};
+        var amt = {
+            opening_stock: o.opening_stock, sales: o.sales, purchases: o.purchases,
+            closing_stock: o.closing_stock, direct_income: o.direct_income, gp: o.gross_profit,
+            revenue: (Number(o.sales) || 0) + (Number(o.direct_income) || 0),
+            v_opening_stock: v.opening_stock, v_sales: v.sales, v_closing_stock: v.closing_stock, v_gp: v.gross_profit,
+            a_opening_stock: a.opening_stock, a_sales: a.sales, a_closing_stock: a.closing_stock, a_gp: a.gross_profit
+        };
+        for (var key in MM_AMOUNT_MAP) {
+            var ref = MM_AMOUNT_MAP[key][0];
+            if (ref in amt && amt[ref] != null) _mmState.amounts[key] = amt[ref];
+        }
+        if (_mmState.nodes.length) mmRender();
+    } catch (e) { /* amounts are optional */ }
 }
 
 function mmPrompt(opts) {
