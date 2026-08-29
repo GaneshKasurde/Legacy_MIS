@@ -183,25 +183,63 @@ tbody tr.detail-row td { padding:0; }
 .clickable-item { cursor:pointer; color:var(--link); }
 .clickable-item:hover { text-decoration:underline; }
 #gpTableWrap .sortable .sort-arrow { display:inline-block; font-size:10px; margin-left:2px; color:var(--accent); font-weight:700; }
-.mindmap-tree { padding: 8px 4px; font-size: 13px; }
-.mm-node { margin: 2px 0; }
-.mm-row { display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:6px; cursor:default; }
-.mm-row:hover { background:rgba(128,128,128,.08); }
-.mm-expand { width:20px; text-align:center; cursor:pointer; color:var(--text2); user-select:none; font-size:11px; display:inline-block; }
-.mm-expand.leaf { visibility:hidden; }
-.mm-node-label { font-weight:600; color:var(--text); cursor:pointer; }
-.mm-tag-app { font-size:9px; background:rgba(59,130,246,.15); color:var(--accent); padding:1px 6px; border-radius:8px; margin-left:6px; }
-.mm-tag-user { font-size:9px; background:rgba(245,158,11,.15); color:var(--warn); padding:1px 6px; border-radius:8px; margin-left:6px; }
-.mm-note-icon { cursor:pointer; color:var(--text2); font-size:12px; padding:2px 5px; border-radius:4px; }
-.mm-note-icon:hover { background:var(--border); color:var(--text); }
-.mm-note-badge { font-size:10px; color:var(--accent); background:rgba(16,185,129,.12); padding:1px 6px; border-radius:8px; font-weight:600; }
-.mm-children { margin-left:22px; padding-left:12px; border-left:1px dashed var(--border); }
-.mm-add { cursor:pointer; color:var(--accent); font-size:11px; padding:0 6px; }
-.mm-add:hover { text-decoration:underline; }
-.mm-del { cursor:pointer; color:var(--error); font-size:12px; padding:0 5px; }
-.mm-del:hover { background:var(--border); border-radius:4px; }
-.mm-empty { color:var(--text2); text-align:center; padding:30px; }
-/* Mindmap modal */
+/* ── Mindmap (horizontal tree) ── */
+.mm-scroll { overflow:auto; position:relative; padding:6px; }
+.mm-canvas { position:relative; margin:0; }
+.mm-lines { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+.mm-lines path { fill:none; stroke-linecap:round; }
+/* cards */
+.mm-card { position:absolute; z-index:2; box-sizing:border-box;
+  width:220px; height:60px; display:flex; align-items:center; gap:10px; padding:0 14px;
+  border-radius:14px; cursor:pointer; border:1px solid transparent;
+  box-shadow:0 3px 10px rgba(0,0,0,.08);
+  transition:transform .15s ease, box-shadow .15s ease; }
+.mm-card:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(0,0,0,.15); }
+.mm-card .mm-ic { flex:0 0 auto; width:34px; height:34px; border-radius:10px; color:#fff;
+  display:flex; align-items:center; justify-content:center; box-shadow:0 3px 8px rgba(0,0,0,.16); }
+.mm-card .mm-ic svg { width:19px; height:19px; }
+.mm-card .mm-body { flex:1 1 auto; min-width:0; }
+.mm-card .mm-name { font-weight:700; font-size:13.5px; color:var(--text); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.mm-card .mm-meta { display:flex; align-items:center; gap:5px; margin-top:1px; }
+.mm-card.has-note .mm-name::after { content:'\25CF'; display:inline-block; margin-left:5px; font-size:8px; color:#10B981; vertical-align:1px; }
+.mm-tag-custom { font-size:8.5px; font-weight:800; letter-spacing:.3px; text-transform:uppercase; color:#A855F7; background:rgba(168,85,247,.14); padding:1px 6px; border-radius:8px; }
+.mm-tag-child { font-size:8.5px; font-weight:800; letter-spacing:.3px; text-transform:uppercase; opacity:.65; padding:1px 6px; border-radius:8px; }
+/* root card */
+.mm-card.mm-root { width:230px; height:70px; padding:0 18px; border-radius:16px;
+  background:linear-gradient(135deg,#2563EB 0%,#7C3AED 60%,#8B5CF6 100%);
+  box-shadow:0 12px 30px rgba(79,70,229,.35); }
+.mm-card.mm-root .mm-name { color:#fff; font-size:16px; margin-top:0; }
+.mm-card.mm-root .mm-ic { width:40px; height:40px; background:rgba(255,255,255,.22); border-radius:12px; }
+.mm-card.mm-root .mm-meta { font-size:10px; color:rgba(255,255,255,.85); text-transform:uppercase; letter-spacing:.5px; }
+.mm-card.mm-root .mm-ic svg { width:22px; height:22px; }
+/* expand / collapse control */
+.mm-toggle { position:absolute; right:-13px; top:50%; transform:translateY(-50%); z-index:3;
+  width:24px; height:24px; border-radius:50%; border:2px solid #fff;
+  display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:14px; font-weight:700;
+  color:#fff; box-shadow:0 2px 6px rgba(0,0,0,.25); user-select:none; }
+/* hover action buttons (top-right of card) */
+.mm-acts { position:absolute; top:-12px; right:6px; display:flex; gap:4px; z-index:4; }
+.mm-acts button { width:24px; height:24px; border-radius:50%; border:1px solid var(--border);
+  background:var(--card); color:var(--text); font-size:12px; cursor:pointer; display:flex; align-items:center; justify-content:center;
+  box-shadow:0 3px 8px rgba(0,0,0,.16); opacity:0; transform:translateY(3px); transition:.14s ease; }
+.mm-card:hover .mm-acts button { opacity:1; transform:none; }
+.mm-acts .mm-a-note { color:#2563EB; }
+.mm-acts .mm-a-note:hover { background:#2563EB; color:#fff; }
+.mm-acts .mm-a-add { color:#10B981; }
+.mm-acts .mm-a-add:hover { background:#10B981; color:#fff; }
+.mm-acts .mm-a-del { color:#DC2626; }
+.mm-acts .mm-a-del:hover { background:#DC2626; color:#fff; }
+/* legend */
+.mm-legend { display:flex; gap:16px; flex-wrap:wrap; margin:14px 6px 4px; font-size:12px; color:var(--text2); align-items:center; }
+.mm-legend .lg { display:flex; align-items:center; gap:6px; }
+.mm-legend .sw { width:14px; height:14px; border-radius:7px; }
+.mm-hint { color:var(--text2); font-size:12px; }
+/* loading & empty */
+.mm-loading { text-align:center; padding:60px; color:var(--text2); }
+.mm-spin { display:inline-block; width:26px; height:26px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:mmr .8s linear infinite; }
+@keyframes mmr { to { transform:rotate(360deg); } }
+.mm-empty { color:var(--text2); text-align:center; padding:60px; }
+/* Mindmap note modal */
 .mm-modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:1200; }
 .mm-modal { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; width:min(440px,92vw); box-shadow:0 10px 40px rgba(0,0,0,.2); color:var(--text); }
 .mm-modal h3 { margin:0 0 4px 0; font-size:15px; }
@@ -2297,14 +2335,25 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
         <h2 class="page-title" style="margin:0">Mindmap Migration</h2>
         <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn-export" onclick="mmAddNode(0)">+ Add Custom Node</button>
           <button class="btn-refresh" onclick="loadMindmap()" title="Refresh">&#8635;</button>
-          <button class="btn-export" onclick="mmAddNode(0)">+ Add Root Node</button>
         </div>
       </div>
-      <p class="page-subtitle" style="margin:0 0 12px 0">Click a node to expand, use the note icon on any node to add context, and add your own child nodes anywhere.</p>
       <div class="table-card" id="mindmapWrap">
-        <div class="loading-overlay" id="mindmapLoader"><div class="spinner"></div> Loading...</div>
-        <div class="mindmap-tree" id="mindmapTree"></div>
+        <div class="mm-scroll" id="mmScroll">
+          <div class="mm-canvas" id="mmCanvas">
+            <svg class="mm-lines" id="mmLines"><defs></defs></svg>
+          </div>
+        </div>
+        <div class="mm-legend" id="mmLegend" style="display:none">
+          <span class="lg"><span class="sw" style="background:linear-gradient(135deg,#2563EB,#8B5CF6)"></span> Mindmap Migration (root)</span>
+          <span class="lg"><span class="sw" style="background:#E7EEFF"></span> Main modules (level 1)</span>
+          <span class="lg"><span class="sw" style="background:#E8FBF2"></span> Sub-nodes (level 2)</span>
+          <span class="lg"><span class="sw" style="background:#FFF3E6"></span> Deeper / custom nodes</span>
+          <span class="lg mm-hint">Use the &#8834;/&#8835; circle to expand/collapse, &#9998; to add a note on any node, + to add a child.</span>
+          <span class="lg mm-hint">The root always stays open; expand a card to reveal its children.</span>
+        </div>
+        <div class="mm-loading" id="mmLoader"><span class="mm-spin"></span>&nbsp; Loading...</div>
       </div>
     </div>
 
@@ -2707,67 +2756,212 @@ function populateDashMonths() {
 }
 
 /* ── Mindmap Migration ── */
-let _mmState = { nodes: [], collapsed: {} };
+let _mmState = { nodes: [], open: {} };
+
+const MM = {
+    CARD_W: 220, CARD_H: 60,   // node card size
+    HG: 170,                   // horizontal gap between columns
+    VG: 34,                    // minimum vertical gap between sibling slots
+    XM: 60, YM: 46             // canvas margins
+};
+const ROOT_KEY = '__root__';
+
+const MM_LEVELS = [
+    { bg:'#E7EEFF', bd:'#2563EB' },  // level 1  (main modules)
+    { bg:'#E8FBF2', bd:'#10B981' },  // level 2
+    { bg:'#FFF3E6', bd:'#F59E0B' },  // level 3
+    { bg:'#F6E9FF', bd:'#A855F7' },  // level 4
+    { bg:'#FFE9F2', bd:'#EC4899' },  // level 5+
+];
+function mmLevel(depth) { const i = Math.min(Math.max(depth-1,0), MM_LEVELS.length-1); return MM_LEVELS[i]; }
+
+const MM_META = {
+    step2:              { label:'Scan',          color:'#6366F1', icon:'<circle cx="8" cy="12" r="1.5"/><path d="M4 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M20 17v2a2 2 0 0 1-2 2h-2M7 20H5a2 2 0 0 1-2-2v-2M8 12h8"/>' },
+    step3:              { label:'Review',        color:'#8B5CF6', icon:'<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>' },
+    dashboard:          { label:'Dashboard',     color:'#06B6D4', icon:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
+    items:              { label:'Profitability', color:'#10B981', icon:'<path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/>' },
+    sales:              { label:'Sales',         color:'#F59E0B', icon:'<circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/><path d="M2 3h2l2.6 12.4A2 2 0 0 0 8.6 17h8.9a2 2 0 0 0 2-1.6L21 7H6"/>' },
+    expenses:           { label:'Expenses',      color:'#EF4444', icon:'<path d="M21 12V7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/>' },
+    'income-statement': { label:'P&L',           color:'#3B82F6', icon:'<path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16l-3-2-2 2-3-2-3 2-3-2z"/>' },
+    workshop:           { label:'Workshop',      color:'#F97316', icon:'<path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/>' },
+    booking:            { label:'Booking',       color:'#EC4899', icon:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9.5h18"/>' },
+    settings:           { label:'Settings',      color:'#64748B', icon:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>' },
+    mindmap:            { label:'Mindmap',       color:'#14B8A6', icon:'<circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M8.8 7.4 9.7 9.6M15.2 7.4l-.9 2.2M8.8 16.6l1.2-1.8M15.2 16.6l-1.2-1.8"/>' },
+    _custom:            { label:'Custom',        color:'#A855F7', icon:'<path d="M12 5v14M5 12h14"/>' }
+};
+
+function mmMeta(node) { return MM_META[node.key] || (node.type === 'user' ? MM_META._custom : { label: node.label, color:'#64748B', icon:'<path d="M12 5v14M5 12h14"/>' }); }
 
 async function loadMindmap() {
-    let wrap = document.getElementById('mindmapTree');
-    let loader = document.getElementById('mindmapLoader');
-    if (loader) loader.classList.remove('hidden');
+    let loader = document.getElementById('mmLoader');
+    if (loader) loader.style.display = 'block';
     try {
         let r = await fetch('/api/mindmap').then(x => x.json());
-        if (r.error && !r.nodes) { if (wrap) wrap.innerHTML = '<div class="mm-empty">Error: ' + esc(r.error) + '</div>'; return; }
+        if (r.error && !r.nodes) { mmShowEmpty('Error: ' + esc(r.error)); return; }
         _mmState.nodes = r.nodes || [];
         mmRender();
     } catch (e) {
-        if (wrap) wrap.innerHTML = '<div class="mm-empty">Failed to load: ' + esc(e.message) + '</div>';
+        mmShowEmpty('Failed to load: ' + esc(e.message));
     } finally {
-        if (loader) loader.classList.add('hidden');
+        if (loader) loader.style.display = 'none';
     }
+}
+
+function mmShowEmpty(msg) {
+    let canvas = document.getElementById('mmCanvas');
+    let leg = document.getElementById('mmLegend');
+    if (leg) leg.style.display = 'none';
+    if (canvas) canvas.innerHTML = '<div class="mm-empty" style="padding:90px;text-align:center;color:var(--text2)">' + msg + '</div>';
 }
 
 function mmChildren(key) {
     return _mmState.nodes.filter(n => (n.parentKey || '') === (key || '')).sort((a, b) => (a.position || 0) - (b.position || 0));
 }
 
-function mmRender() {
-    let wrap = document.getElementById('mindmapTree');
-    if (!wrap) return;
-    let roots = _mmState.nodes.filter(n => !(n.parentKey || '')).sort((a, b) => (a.position || 0) - (b.position || 0));
-    if (!roots.length) { wrap.innerHTML = '<div class="mm-empty">No nodes yet. Use "+ Add Root Node" to begin.</div>'; return; }
-    wrap.innerHTML = roots.map(n => mmRenderNode(n, 0)).join('');
+function mmLayout() {
+    const placed = [];
+    let tip = MM.YM;
+    function place(nodeKey, node, depth) {
+        const isRoot = nodeKey === ROOT_KEY;
+        const x = MM.XM + depth * (MM.CARD_W + MM.HG);
+        const allKids = isRoot ? mmChildren('') : mmChildren(nodeKey);
+        const kids = isRoot ? allKids : (_mmState.open[nodeKey] ? allKids : []);
+        const count = allKids.length;
+        if (kids.length) {
+            const subtops = kids.map(k => place(k.key, k, depth + 1).top);
+            const ctop = (subtops[0] + subtops[subtops.length - 1]) / 2;
+            const top = ctop - MM.CARD_H / 2;
+            placed.push({ key: nodeKey, node, isRoot, depth, x, top, count, hasKids: count > 0, isOpen: isRoot || !!_mmState.open[nodeKey] });
+            return { top: ctop };
+        } else {
+            const top = tip; tip += MM.VG + MM.CARD_H;
+            placed.push({ key: nodeKey, node, isRoot, depth, x, top, count, hasKids: count > 0, isOpen: isRoot || !!_mmState.open[nodeKey] });
+            return { top: top + MM.CARD_H / 2 };
+        }
+    }
+    place(ROOT_KEY, null, 0);
+    let maxBottom = 0, maxRight = 0;
+    placed.forEach(p => {
+        if (p.top + MM.CARD_H > maxBottom) maxBottom = p.top + MM.CARD_H;
+        if (p.x + MM.CARD_W > maxRight) maxRight = p.x + MM.CARD_W;
+    });
+    return { placed, W: maxRight + MM.XM, H: maxBottom + MM.YM };
 }
 
-function mmRenderNode(n, depth) {
-    let kids = mmChildren(n.key);
-    let hasKids = kids.length > 0;
-    let isOpen = hasKids && !_mmState.collapsed[n.key];
-    let expand = hasKids
-        ? '<span class="mm-expand" onclick="mmToggle(\'' + n.key + '\')">' + (isOpen ? '&#9662;' : '&#9656;') + '</span>'
-        : '<span class="mm-expand leaf">&#9656;</span>';
-    let tag = n.type === 'user'
-        ? '<span class="mm-tag-user">Custom</span>'
-        : '<span class="mm-tag-app">App</span>';
-    let noteBadge = (n.note && String(n.note).trim()) ? '<span class="mm-note-badge">note</span>' : '';
-    let del = n.type === 'user' ? '<span class="mm-del" onclick="mmRemoveNode(' + n.id + ')" title="Delete node">&#10005;</span>' : '';
-    let inner = kids.map(k => mmRenderNode(k, depth + 1)).join('');
-    return '<div class="mm-node">' +
-        '<div class="mm-row">' +
-            expand +
-            '<span class="mm-node-label" onclick="mmToggle(\'' + n.key + '\')">' + esc(n.label) + '</span>' +
-            tag + noteBadge +
-            '<span class="mm-note-icon" onclick="mmOpenNote(\'' + n.key + '\')" title="Add / edit note (askusertool)">&#9998;</span>' +
-            '<span class="mm-add" onclick="mmOpenAdd(\'' + n.key + '\')" title="Add child node">+ add</span>' +
-            del +
-        '</div>' +
-        (hasKids ? '<div class="mm-children" style="display:' + (isOpen ? 'block' : 'none') + '">' + inner + '</div>' : '') +
-    '</div>';
+function mmRender() {
+    let canvas = document.getElementById('mmCanvas');
+    if (!canvas) return;
+    let leg = document.getElementById('mmLegend');
+    if (leg) leg.style.display = 'flex';
+    if (!mmChildren('').length) { mmShowEmpty('No nodes yet. Use "+ Add Custom Node" to begin.'); return; }
+
+    const { placed, W, H } = mmLayout();
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+
+    const pos = {};
+    placed.forEach(p => pos[p.key] = p);
+    const rootP = pos[ROOT_KEY];
+
+    let paths = '', cards = '';
+    for (const p of placed) {
+        if (!p.isRoot) {
+            const pk = p.node.parentKey; // '' for level-1 modules
+            const par = pk === '' ? rootP : pos[pk];
+            const px = par.x + MM.CARD_W;
+            const py = par.top + MM.CARD_H / 2;
+            const cx = p.x;
+            const cy = p.top + MM.CARD_H / 2;
+            const color = pk === '' ? '#7C3AED' : mmMeta(pos[pk].node).color;
+            paths += mmBezier(px, py, cx, cy, color);
+        }
+        cards += mmCardHtml(p);
+    }
+
+    canvas.innerHTML = '<svg class="mm-lines" width="' + W + '" height="' + H + '">' + paths + '</svg>' + cards;
+    mmAttachCanvas();
+    mmCenterScroll(H);
+}
+
+function mmBezier(px, py, cx, cy, color) {
+    const h = (cx - px) / 2;
+    return '<path d="M' + px + ' ' + py + ' C ' + (px + h) + ' ' + py + ', ' + (cx - h) + ' ' + cy + ', ' + cx + ' ' + cy + '" stroke="' + color + '" stroke-width="2.2" opacity="0.5"/>';
+}
+
+function mmCardHtml(p) {
+    const n = p.node;
+    const isRoot = p.isRoot;
+    const lvl = mmLevel(p.depth);
+    const meta = isRoot ? null : mmMeta(n);
+    const hasNote = !isRoot && n.note && String(n.note).trim();
+
+    let ic, label, metaHtml = '', acts = '', toggle = '';
+    if (isRoot) {
+        ic = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8h14M8 5l4-3 4 3M6 14c0-2 5-3 6-3s6 1 6 3M8 21c0 2 12 2 12 0"/></svg>';
+        label = 'Mindmap Migration';
+        metaHtml = '<span class="mm-meta" style="color:rgba(255,255,255,.8)">Business &amp; ERP Tool</span>';
+    } else {
+        ic = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (meta.icon || '') + '</svg>';
+        label = n.label;
+        const custom = n.type === 'user' ? '<span class="mm-tag-custom">Custom</span>' : '';
+        const cnt = p.hasKids ? '<span class="mm-count">' + (p.isOpen ? '&#9662; ' : '&#9656; ') + p.count + '</span>' : '';
+        metaHtml = '<span class="mm-meta">' + custom + cnt + '</span>';
+        acts = '<span class="mm-acts">' +
+            '<button class="mm-a-note" data-mm="note" data-key="' + n.key + '" title="Add / edit note (askusertool)">&#9998;</button>' +
+            '<button class="mm-a-add" data-mm="add" data-key="' + n.key + '" title="Add child node">+</button>' +
+            (n.type === 'user' ? '<button class="mm-a-del" data-mm="del" data-key="' + n.key + '" data-id="' + n.id + '" title="Delete node">&#10005;</button>' : '') +
+        '</span>';
+        if (p.hasKids) {
+            toggle = '<span class="mm-toggle" data-mm="toggle" data-key="' + n.key + '" style="background:' + meta.color + '" title="' + (p.isOpen ? 'Collapse' : 'Expand') + '">' + (p.isOpen ? '\u2212' : '+') + '</span>';
+        }
+    }
+
+    const style = isRoot ? '' : ('background:' + lvl.bg + ';border-left:5px solid ' + lvl.bd + ';');
+    const cls = 'mm-card' + (isRoot ? ' mm-root' : '') + (p.hasKids ? ' has-children' : '') + (hasNote ? ' has-note' : '');
+    return '<div class="' + cls + '" data-key="' + (isRoot ? ROOT_KEY : n.key) + '" data-mm="card" style="left:' + p.x + 'px;top:' + p.top + 'px;' + style + '">' +
+        toggle + acts +
+        '<span class="mm-ic" style="background:' + (isRoot ? 'rgba(255,255,255,.22)' : meta.color) + '">' + ic + '</span>' +
+        '<span class="mm-body">' + metaHtml + '<span class="mm-name">' + esc(label) + '</span></span>' +
+        '</div>';
+}
+
+function mmAttachCanvas() {
+    let canvas = document.getElementById('mmCanvas');
+    if (!canvas || canvas.dataset.mmBound) return;
+    canvas.dataset.mmBound = '1';
+    canvas.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-mm]');
+        if (el) {
+            const act = el.getAttribute('data-mm');
+            const key = el.getAttribute('data-key');
+            e.stopPropagation();
+            e.preventDefault();
+            if (act === 'toggle' || act === 'card') mmToggle(key);
+            else if (act === 'note') mmOpenNote(key);
+            else if (act === 'add') mmOpenAdd(key);
+            else if (act === 'del') mmRemoveNode(Number(el.getAttribute('data-id')));
+            return;
+        }
+        const card = e.target.closest('.mm-card');
+        if (card && !card.classList.contains('mm-root')) mmToggle(card.getAttribute('data-key'));
+    });
+}
+
+function mmCenterScroll(H) {
+    let sc = document.getElementById('mmScroll');
+    if (!sc) return;
+    sc.scrollLeft = 0;
+    sc.scrollTop = Math.max(0, (H - sc.clientHeight) / 2);
 }
 
 function mmToggle(key) {
-    if (_mmState.collapsed[key]) delete _mmState.collapsed[key];
-    else _mmState.collapsed[key] = true;
+    if (key === ROOT_KEY) return;
+    if (_mmState.open[key]) delete _mmState.open[key];
+    else _mmState.open[key] = true;
     mmRender();
 }
+
+function mmReset() { _mmState.open = {}; mmRender(); }
 
 function mmFindByKey(key) { return _mmState.nodes.find(n => n.key === key); }
 
@@ -2802,7 +2996,7 @@ function mmOpenAdd(parentKey) {
             let body = { parentKey: parentKey, label: labelVal, note: noteVal || '' };
             let r = await fetch('/api/mindmap/node', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
             if (r.error) { alert('Error: ' + r.error); return; }
-            _mmState.collapsed[parentKey] = false;
+            _mmState.open[parentKey] = true;
             loadMindmap();
         }
     });
