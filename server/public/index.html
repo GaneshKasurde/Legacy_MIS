@@ -2381,6 +2381,13 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       <div id="bkContent" style="display:none">
         <!-- Overview -->
         <div class="bk-tab-panel" id="bkP-overview">
+          <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
+            <label style="font-size:12px;font-weight:600;color:var(--text2)">PERIOD:</label>
+            <select id="bkOverviewPeriod" class="bk-age-sel" onchange="bkOverviewFilter()" style="min-width:180px"><option value="">All Time</option></select>
+            <label style="font-size:12px;font-weight:600;color:var(--text2)">MODEL:</label>
+            <select id="bkOverviewModel" class="bk-age-sel" onchange="bkOverviewFilter()" style="min-width:180px"><option value="">All Models</option></select>
+            <button class="bk-age-reset" onclick="bkOverviewReset()">Reset</button>
+          </div>
           <div class="bk-kpi-grid" id="bkKpis"></div>
           <div class="bk-chart"><div class="bk-chart-title">Booking Vs Billing Trend (Monthly)</div><div style="height:320px"><canvas id="bkBillingTrendChart"></canvas></div></div>
           <div class="bk-sec"><h3><span class="bk-dot"></span>Top Customers by Booking Amount</h3><div class="bk-tw" id="bkTopCustomersTable"></div><div style="height:260px;margin-top:16px"><canvas id="bkTopCustomersChart" style="display:none"></canvas></div></div>
@@ -7331,6 +7338,57 @@ function bkRenderOverview(r) {
     }
     // cleanup old funnel if exists
     if (_bkCharts.funnel) { try{_bkCharts.funnel.destroy();}catch{} delete _bkCharts.funnel; }
+    bkOverviewPopulateFilters(r);
+}
+function bkOverviewPopulateFilters(r){
+    let periodSel=document.getElementById('bkOverviewPeriod');
+    let modelSel=document.getElementById('bkOverviewModel');
+    if(periodSel && periodSel.options.length<=1){
+        let months=(r.monthlyTrend&&r.monthlyTrend.months)||(r.bookingVsBilling&&r.bookingVsBilling.months)||[];
+        months.forEach(m=>{
+            let opt=document.createElement('option'); opt.value=m.month; opt.textContent=m.month; periodSel.appendChild(opt);
+        });
+    }
+    if(modelSel && modelSel.options.length<=1){
+        let models=(r.modelAnalysis&&r.modelAnalysis.topModels)||[];
+        // also try byFamily
+        let fams=(r.modelAnalysis&&r.modelAnalysis.byFamily)||[];
+        let allModels=new Set();
+        models.forEach(m=>allModels.add(m.model));
+        fams.forEach(f=>{ if(f.family) allModels.add(f.family); });
+        // fallback to all model names from data
+        if(!allModels.size && r.overview){
+            // try to get from topCustomers?
+        }
+        Array.from(allModels).sort().forEach(m=>{
+            let opt=document.createElement('option'); opt.value=m; opt.textContent=m; modelSel.appendChild(opt);
+        });
+    }
+}
+async function bkOverviewFilter(){
+    let period=document.getElementById('bkOverviewPeriod')?.value||"";
+    let model=document.getElementById('bkOverviewModel')?.value||"";
+    let qs=[];
+    if(model) qs.push('model='+encodeURIComponent(model));
+    if(period){
+        // period is YYYY-MM, use as from and to same month
+        qs.push('from='+encodeURIComponent(period+'-01'));
+        // to is end of month
+        let p=period.split('-'); let to=new Date(+p[0],+p[1],0); let toStr=to.toISOString().slice(0,10);
+        qs.push('to='+encodeURIComponent(toStr));
+    }
+    let url='/api/booking-analysis'+(qs.length?'?'+qs.join('&'):'');
+    try{
+        let r=await fetch(url).then(x=>x.json());
+        if(r.error){ alert(r.error); return; }
+        _bkData=r;
+        bkRenderOverview(r);
+    }catch(e){ alert('Filter failed: '+e.message); }
+}
+function bkOverviewReset(){
+    let p=document.getElementById('bkOverviewPeriod'); if(p) p.value="";
+    let m=document.getElementById('bkOverviewModel'); if(m) m.value="";
+    _bkFetchBooking(false);
 }
 
 function bkRenderQuality(r) {

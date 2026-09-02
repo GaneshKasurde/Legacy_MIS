@@ -5420,6 +5420,28 @@ app.get('/api/booking-analysis', async (req, res) => {
             return lo === hi ? s[lo] : s[lo] + (s[hi] - s[lo]) * (idx - lo);
         }
 
+        // Apply Overview filters (Period + Model) if provided
+        if (req.query.model || req.query.from || req.query.to) {
+            let filtered = [...parsed];
+            if (req.query.model) {
+                let m = String(req.query.model).trim().toLowerCase();
+                if (m) filtered = filtered.filter(r => String(r['Model Name']||'').trim().toLowerCase() === m);
+            }
+            let fromD = null, toD = null;
+            if (req.query.from) {
+                fromD = parseBookingDate(req.query.from);
+                if (!fromD && String(req.query.from).match(/^\d{4}-\d{2}/)) { let p=String(req.query.from).split('-'); fromD=new Date(+p[0],+p[1]-1,1); }
+            }
+            if (req.query.to) {
+                toD = parseBookingDate(req.query.to);
+                if (!toD && String(req.query.to).match(/^\d{4}-\d{2}/)) { let p=String(req.query.to).split('-'); toD=new Date(+p[0],+p[1]-1,1); if(toD) toD=new Date(toD.getFullYear(), toD.getMonth()+1,0); }
+                else if (toD) { toD = new Date(toD.getFullYear(), toD.getMonth(), toD.getDate(), 23,59,59); }
+            }
+            if (fromD) filtered = filtered.filter(r=>{ let d=parseBookingDate(r.BookingDate); return d && d >= fromD; });
+            if (toD) filtered = filtered.filter(r=>{ let d=parseBookingDate(r.BookingDate); return d && d <= toD; });
+            // use filtered for all subsequent analysis
+            parsed.length = 0; parsed.push(...filtered);
+        }
         // Date range
         let allDates = [];
         const dateFields = ['BookingDate', 'BookingStatusDate', 'EnquiryDate', 'DeliveryDate', 'invoicedDate', 'CancellationDate'];
