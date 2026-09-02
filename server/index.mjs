@@ -5038,7 +5038,7 @@ app.get('/api/budget/export/excel', async (req, res) => {
             monthlyMap[key][row.month] = +row.budget_amount || 0;
         }
         let monthLabels = ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
-        let csvRows = [['Financial Year', 'Group', 'Ledger', ...monthLabels, 'Annual Budget']];
+        let csvRows = [['Legacy Automotive'], ['Period: ' + fy], [], ['Financial Year', 'Group', 'Ledger', ...monthLabels, 'Annual Budget']];
         for (let m of masters) {
             let row = [fy, m.group_name, m.ledger_name];
             let total = 0;

@@ -8327,12 +8327,23 @@ function makeExcel(data, sheetName) {
         }
         ws['!cols'] = cols;
     }
-    // Bold header row
+    // Borders + header highlight
     if (data.length) {
         let r = XLSX.utils.decode_range(ws['!ref']);
-        for (let c = r.s.c; c <= r.e.c; c++) {
-            let addr = XLSX.utils.encode_cell({ r: 0, c });
-            if (ws[addr]) ws[addr].s = { font: { bold: true } };
+        let thin = { style: "thin", color: { rgb: "B0B0B0" } };
+        let border = { top: thin, bottom: thin, left: thin, right: thin };
+        for (let R = r.s.r; R <= r.e.r; ++R) {
+            for (let C = r.s.c; C <= r.e.c; ++C) {
+                let addr = XLSX.utils.encode_cell({ r: R, c: C });
+                if (!ws[addr]) ws[addr] = { v: "", t: "s" };
+                if (!ws[addr].s) ws[addr].s = {};
+                ws[addr].s.border = border;
+                if (R === 0) {
+                    ws[addr].s.fill = { fgColor: { rgb: "4F46E5" } };
+                    ws[addr].s.font = { bold: true, color: { rgb: "FFFFFF" } };
+                    ws[addr].s.alignment = { horizontal: "center", vertical: "center" };
+                }
+            }
         }
     }
     // Freeze top row
@@ -8341,6 +8352,88 @@ function makeExcel(data, sheetName) {
 }
 function addSheetToWb(wb, name, data) {
     let ws = makeExcel(data, name);
+    if (ws) XLSX.utils.book_append_sheet(wb, ws, name);
+}
+function getExportPeriod(page) {
+    try {
+        let label = "";
+        if (page === 'dashboard') label = document.getElementById('dashPeriodLabel')?.textContent?.trim() || "";
+        else if (page === 'items') label = document.getElementById('itemPeriodLabel')?.textContent?.trim() || "";
+        else if (page === 'sales') label = document.getElementById('salesPeriodLabel')?.textContent?.trim() || "";
+        else if (page === 'expenses') label = document.getElementById('expPeriodLabel')?.textContent?.trim() || "";
+        else if (page === 'income-statement') label = document.getElementById('plPeriodLabel')?.textContent?.trim() || "";
+        else if (page === 'budget') label = (typeof _bdFY !== 'undefined' ? _bdFY : "") || "";
+        else if (page === 'stock-upload') label = "";
+        if (!label || label === "All Time" || label === "All Months") return "All Time";
+        return label;
+    } catch { return "All Time"; }
+}
+function getExportFileName(page, period) {
+    let map = { 'dashboard':'Dashboard','items':'Item-Wise Profitability','sales':'Sales','expenses':'Expenses','income-statement':'P&L','stock-upload':'Stock Upload','budget':'Budget' };
+    let base = map[page] || page;
+    let safePeriod = (period || "All Time").replace(/[^a-zA-Z0-9\-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+    let date = new Date().toISOString().slice(0,10);
+    return base + "_" + safePeriod + "_" + date + ".xlsx";
+}
+function makeExcelWithMeta(data, period) {
+    if (!data || !data.length) return null;
+    let company = "Legacy Automotive";
+    let periodText = "Period: " + (period || "All Time");
+    let cols = data[0]?.length || 1;
+    let meta = [[company], [periodText], []];
+    let full = meta.concat(data);
+    let ws = XLSX.utils.aoa_to_sheet(full);
+    // column widths based on full data
+    let widths = [];
+    for (let c = 0; c < cols; c++) {
+        let maxLen = 0;
+        for (let r = 0; r < full.length; r++) {
+            let v = (full[r]?.[c] || "").toString();
+            maxLen = Math.max(maxLen, v.length);
+        }
+        widths.push({ wch: Math.min(Math.max(maxLen + 2, 12), 40) });
+    }
+    ws['!cols'] = widths;
+    // merges for company and period rows
+    ws['!merges'] = [{ s: { r:0, c:0 }, e: { r:0, c: cols-1 } }, { s: { r:1, c:0 }, e: { r:1, c: cols-1 } }];
+    let thin = { style: "thin", color: { rgb: "B0B0B0" } };
+    let border = { top: thin, bottom: thin, left: thin, right: thin };
+    let range = XLSX.utils.decode_range(ws['!ref']);
+    for (let R = range.s.r; R <= range.e.r; ++R) {
+        for (let C = range.s.c; C <= range.e.c; ++C) {
+            let addr = XLSX.utils.encode_cell({ r: R, c: C });
+            if (!ws[addr]) ws[addr] = { v: "", t: "s" };
+            if (!ws[addr].s) ws[addr].s = {};
+            if (R === 0) {
+                ws[addr].s.font = { bold: true, sz: 14, color: { rgb: "1E293B" } };
+                ws[addr].s.alignment = { horizontal: "center", vertical: "center" };
+                ws[addr].s.fill = { fgColor: { rgb: "E0E7FF" } };
+                ws[addr].s.border = border;
+            } else if (R === 1) {
+                ws[addr].s.font = { italic: true, sz: 10, color: { rgb: "475569" } };
+                ws[addr].s.alignment = { horizontal: "center", vertical: "center" };
+                ws[addr].s.border = border;
+            } else if (R === 3) { // header row (row 3 after meta+empty)
+                ws[addr].s.fill = { fgColor: { rgb: "4F46E5" } };
+                ws[addr].s.font = { bold: true, color: { rgb: "FFFFFF" } };
+                ws[addr].s.alignment = { horizontal: "center", vertical: "center", wrapText: true };
+                ws[addr].s.border = border;
+            } else if (R > 3) {
+                ws[addr].s.border = border;
+            } else if (R === 2) {
+                // empty separator row - no border
+                ws[addr].s.border = {};
+            }
+        }
+    }
+    // row heights
+    ws['!rows'] = [{ hpt: 18 }, { hpt: 14 }, { hpt: 6 }];
+    ws['!freeze'] = { xSplit: 0, ySplit: 4 };
+    return ws;
+}
+function addSheetWithMeta(wb, name, data, period) {
+    if (!data || !data.length) return;
+    let ws = makeExcelWithMeta(data, period);
     if (ws) XLSX.utils.book_append_sheet(wb, ws, name);
 }
 
@@ -8372,6 +8465,7 @@ async function pageExport(page, format) {
 async function pageExportExcel(page) {
     showExportLoader('Preparing Excel...');
     let wb = XLSX.utils.book_new();
+    let period = getExportPeriod(page);
     let val = (id) => { let e = document.getElementById(id); return e ? e.textContent.trim() : ''; };
 
     switch (page) {
@@ -8384,25 +8478,25 @@ async function pageExportExcel(page) {
                     let value = c.querySelector('.value')?.textContent.trim() || '';
                     if (label) s.push([label, value]);
                 });
-                addSheetToWb(wb, 'Summary', s);
+                addSheetWithMeta(wb, 'Summary', s, period);
             }
             let ta = tableToAOA(document.getElementById('dashTopAccessoriesTable'));
-            if (ta.length) addSheetToWb(wb, 'Top Accessories', ta);
+            if (ta.length) addSheetWithMeta(wb, 'Top Accessories', ta, period);
             let dd = tableToAOA(document.getElementById('dashDetailTable'));
             if (dd.length) {
                 let title = document.getElementById('dashDetailTitle');
                 let name = title ? title.textContent.trim().slice(0, 31) : 'Detail';
-                addSheetToWb(wb, name, dd);
+                addSheetWithMeta(wb, name, dd, period);
             }
             break;
         }
         case 'items': {
             let gpTable = document.querySelector('#page-items table');
             let gp = tableToAOA(gpTable);
-            if (gp.length) addSheetToWb(wb, 'GP Items', gp);
+            if (gp.length) addSheetWithMeta(wb, 'GP Items', gp, period);
             let svTable = document.querySelector('#svVoucherSection table');
             let sv = tableToAOA(svTable);
-            if (sv.length) addSheetToWb(wb, 'Spares Vouchers', sv);
+            if (sv.length) addSheetWithMeta(wb, 'Spares Vouchers', sv, period);
             break;
         }
         case 'sales': {
@@ -8416,11 +8510,11 @@ async function pageExportExcel(page) {
                     kpis.push([label || id, el.textContent.trim()]);
                 }
             });
-            if (kpis.length) addSheetToWb(wb, 'KPIs', [['Metric', 'Value'], ...kpis]);
+            if (kpis.length) addSheetWithMeta(wb, 'KPIs', [['Metric', 'Value'], ...kpis], period);
             let rank = tableToAOA(document.getElementById('sdRankTable'));
-            if (rank.length) addSheetToWb(wb, 'Ranking', rank);
+            if (rank.length) addSheetWithMeta(wb, 'Ranking', rank, period);
             let di = tableToAOA(document.getElementById('salesDirectTable'));
-            if (di.length) addSheetToWb(wb, 'Direct Incomes', di);
+            if (di.length) addSheetWithMeta(wb, 'Direct Incomes', di, period);
             break;
         }
         case 'expenses': {
@@ -8433,27 +8527,28 @@ async function pageExportExcel(page) {
                 ['Indirect Expense %', document.getElementById('expKpiVal5')?.textContent || ''],
                 ['Expense / Vehicle Sold', document.getElementById('expKpiVal6')?.textContent || '']
             ];
-            addSheetToWb(wb, 'KPI Summary', s);
+            addSheetWithMeta(wb, 'KPI Summary', s, period);
             let top5 = tableToAOA(document.querySelector('#expTop5Body')?.closest('table'));
-            if (top5.length) addSheetToWb(wb, 'Top 5 Drivers', top5);
+            if (top5.length) addSheetWithMeta(wb, 'Top 5 Drivers', top5, period);
             let budget = tableToAOA(document.querySelector('#expBudgetBody')?.closest('table'));
-            if (budget.length) addSheetToWb(wb, 'Budget vs Actual', budget);
+            if (budget.length) addSheetWithMeta(wb, 'Budget vs Actual', budget, period);
             break;
         }
         case 'income-statement': {
             let pl = tableToAOA(document.getElementById('plTable'));
-            if (pl.length) addSheetToWb(wb, 'P&L', pl);
+            if (pl.length) addSheetWithMeta(wb, 'P&L', pl, period);
             break;
         }
         case 'stock-upload': {
             let prev = tableToAOA(document.querySelector('#stockPreviewWrap table'));
-            if (prev.length) addSheetToWb(wb, 'Stock Upload', prev);
+            if (prev.length) addSheetWithMeta(wb, 'Stock Upload', prev, period);
             break;
         }
     }
     hideExportLoader();
     if (wb.SheetNames.length === 0) { alert('No data available to export.'); return; }
-    XLSX.writeFile(wb, page + '_report_' + new Date().toISOString().slice(0,10) + '.xlsx');
+    let fileName = getExportFileName(page, period);
+    XLSX.writeFile(wb, fileName);
 }
 
 async function pageExportPDF(page) {
