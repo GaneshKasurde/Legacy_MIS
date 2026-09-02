@@ -6008,10 +6008,13 @@ async function loadGpItems() {
         let adjTV = adjRows.reduce((s,d) => s + d.purch_val, 0);
         let adjTGP = adjRows.reduce((s,d) => s + d.gp, 0);
         let adjBV = adjRows.reduce((s,d) => s + d.balance_val, 0);
+        let adjBQ = adjRows.reduce((s,d) => s + Math.abs(d.balance_qty), 0);
         document.getElementById('itemStats').innerHTML =
             '<div class="s">Total Items: <b>' + r.total + '</b></div>' +
             (isVehicles ? '<div class="s">Total Sold GP: <b style="color:var(--success)">&#8377;' + adjTGP.toLocaleString('en-IN', { minimumFractionDigits: 2 }) + '</b></div>' : '') +
-            (isVehicles ? '<div class="s">Avg GP%: <b>' + (adjRows.filter(d => d.gp_pct).length ? (adjRows.reduce((s, d) => s + d.gp_pct, 0) / adjRows.filter(d => d.gp_pct).length).toFixed(2) : '0') + '%</b></div>' : '');
+            (isVehicles ? '<div class="s">Avg GP%: <b>' + (adjRows.filter(d => d.gp_pct).length ? (adjRows.reduce((s, d) => s + d.gp_pct, 0) / adjRows.filter(d => d.gp_pct).length).toFixed(2) : '0') + '%</b></div>' : '') +
+            '<div class="s">Closing Stock Qty: <b style="color:var(--warn)">' + adjBQ.toLocaleString('en-IN', { minimumFractionDigits: 2 }) + '</b></div>' +
+            '<div class="s">Closing Stock Value: <b style="color:var(--warn)">&#8377;' + adjBV.toLocaleString('en-IN', { minimumFractionDigits: 2 }) + '</b></div>';
         document.getElementById('itemCount').textContent = 'Showing ' + r.data.length + ' of ' + r.total;
         tbody.innerHTML = adjRows.map((d, i) => {
             let idx = (_itemState.page - 1) * _itemState.limit + i + 1;
