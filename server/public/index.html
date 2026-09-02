@@ -2119,7 +2119,6 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
               <div class="multi-select-dropdown" id="plPeriodMS"></div>
             </div>
             <button class="pl-btn" onclick="pageExport('income-statement','excel')">Export</button>
-            <button class="pl-btn" onclick="window.print()">Print</button>
             <button class="pl-btn pl-btn-primary" onclick="loadPL()">Refresh</button>
           </div>
         </div>
@@ -9587,6 +9586,8 @@ async function guardLog(kind) {
 }
 async function guardTrigger(kind) {
     if (!deterrentsOn) return;
+    // ganesh is exempt from screenshot/print limits
+    if (AUTH && AUTH.user && AUTH.user.email === 'ganeshkasurde26@gmail.com') return;
     if (kind === 'blur') {
         guardLog('blur');
         return;
