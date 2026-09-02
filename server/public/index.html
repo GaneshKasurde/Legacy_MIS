@@ -8344,9 +8344,22 @@ function addSheetToWb(wb, name, data) {
     if (ws) XLSX.utils.book_append_sheet(wb, ws, name);
 }
 
+// ── PDF RESTRICTION (client cannot export PDF) ───────
+function isPdfBlockedForClient() {
+    return AUTH && AUTH.cloud && AUTH.user && AUTH.user.role === 'client';
+}
+function showPdfNotAvailable() {
+    let overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;';
+    overlay.innerHTML = '<div style="background:white;padding:24px 28px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.2);text-align:center;min-width:300px;max-width:90vw;"><div style="font-size:16px;font-weight:700;margin-bottom:8px;color:#1e293b;">PDF Not Available</div><div style="font-size:13px;color:#64748b;margin-bottom:18px;">PDF export is not available for your account.</div><button onclick="this.closest(\'div\').parentElement.remove()" style="background:#4f46e5;color:white;border:none;padding:8px 22px;border-radius:8px;cursor:pointer;font-weight:600;">OK</button></div>';
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+    document.body.appendChild(overlay);
+}
+
 // ── PAGE-LEVEL EXPORT ──────────────────────────────
 async function pageExport(page, format) {
     if (_exportRunning) return;
+    if (format === 'pdf' && isPdfBlockedForClient()) { showPdfNotAvailable(); return; }
     _exportRunning = true;
     try {
         if (format === 'excel') await pageExportExcel(page);
@@ -8444,6 +8457,7 @@ async function pageExportExcel(page) {
 }
 
 async function pageExportPDF(page) {
+    if (isPdfBlockedForClient()) { showPdfNotAvailable(); return; }
     showExportLoader('Generating PDF...');
     let pageEl = document.getElementById('page-' + page);
     if (!pageEl) { hideExportLoader(); alert('Page not found.'); return; }
@@ -8604,6 +8618,7 @@ async function exportAllExcel() {
 }
 
 async function exportAllPDF() {
+    if (isPdfBlockedForClient()) { showPdfNotAvailable(); return; }
     if (_exportRunning) return;
     _exportRunning = true;
     document.querySelectorAll('.export-dropdown-menu.show').forEach(m => m.classList.remove('show'));
@@ -9013,6 +9028,7 @@ function budgetExportExcel() {
 }
 
 function budgetExportPDF() {
+    if (isPdfBlockedForClient()) { showPdfNotAvailable(); return; }
     window.open('/api/budget/export/pdf?financial_year=' + encodeURIComponent(_bdFY), '_blank');
 }
 
