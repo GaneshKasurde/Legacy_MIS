@@ -3529,6 +3529,44 @@ app.get('/api/pl-monthwise', async (req, res) => {
     } catch (e) { res.json({ error: e.message }); }
 });
 
+// === P&L Group Details API (slide-over voucher list) ===
+app.get('/api/pl-group-details', async (req, res) => {
+    try {
+        let { group, from, to } = req.query;
+        if (!group) return res.json({ rows: [] });
+        let cfgRes = await query("SELECT value FROM config WHERE name='Period From'");
+        let periodFrom = cfgRes.data[0]?.value || '2025-06-01';
+        let f = from || periodFrom, t = to || '2027-03-31';
+        let qq = quote;
+        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
+        let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
+        let dateWhere = "v.date>=" + qq(f) + " AND v.date<=" + qq(t);
+        let rows = [];
+        if (group === 'Sales Account') {
+            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales') AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
+            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: 0, credit: +x.amount, ledger: x.ledger }));
+        } else if (group === 'Purchase Account') {
+            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(-a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Purchase Accounts' AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
+            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: +x.amount, credit: 0, ledger: x.ledger }));
+        } else if (group === 'Direct Income') {
+            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Direct Incomes' AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
+            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: 0, credit: +x.amount, ledger: x.ledger }));
+        } else if (group === 'Indirect Income') {
+            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Indirect Incomes' AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
+            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: 0, credit: +x.amount, ledger: x.ledger }));
+        } else if (group === 'Indirect Expenses') {
+            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(-a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent IN (" + indParents + ") AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
+            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: +x.amount, credit: 0, ledger: x.ledger }));
+        } else if (group === 'Opening Stock' || group === 'Closing Stock') {
+            let isClose = group === 'Closing Stock';
+            let stockDate = isClose ? t : f;
+            let r = await query("SELECT s.name item, sg.name grp, ROUND(COALESCE(s.opening_value,0),2) val FROM mst_stock_item s LEFT JOIN mst_stock_group sg ON s.parent=sg.name WHERE (sg.parent IN ('Accessories','Vehicles') OR sg.name IN ('Accessories','Vehicles') OR COALESCE(s.parent,'')='') ORDER BY sg.name, s.name");
+            rows = (r.data || []).map(x => ({ guid: '', date: stockDate, vch_no: '', vch_type: 'Stock', party: x.grp || '', debit: isClose ? 0 : +x.val, credit: isClose ? +x.val : 0, ledger: x.item }));
+        }
+        res.json({ group, rows });
+    } catch (e) { res.json({ error: e.message, rows: [] }); }
+});
+
 // === Direct Incomes Month-wise API ===
 app.get('/api/direct-income-monthwise', async (req, res) => {
     try {

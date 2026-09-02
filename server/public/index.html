@@ -698,6 +698,15 @@ td.neg { color:var(--error); }
 [data-theme="dark"] .pl-side tbody td{color:#E2E8F0}
 [data-theme="dark"] .pl-side tfoot td{color:#F1F5F9}
 @media (max-width:760px){.pl-statement{flex-direction:column}.pl-side{width:100%}.pl-side+.pl-side{border-left:none;border-top:2px solid var(--border)}}
+.pl-slide{position:fixed;top:0;right:0;width:560px;max-width:92vw;height:100vh;background:var(--card);border-left:1px solid var(--border);box-shadow:-12px 0 32px rgba(0,0,0,.18);z-index:1001;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .28s ease}
+.pl-slide:not(.hidden){transform:translateX(0)}
+.pl-slide-header{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 20px;border-bottom:1px solid var(--border);flex-shrink:0}
+.pl-slide-close{background:var(--bg);border:1px solid var(--border);width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;color:var(--text2)}
+.pl-slide-body{flex:1;overflow:auto;padding:16px}
+.pl-slide-overlay{position:fixed;inset:0;background:rgba(0,0,0,.32);z-index:1000}
+.pl-slide-overlay.hidden{display:none}
+.pl-side tbody tr[data-group]{cursor:pointer}
+.pl-side tbody tr[data-group]:hover{background:var(--hover)}
 .pl-report .pl-scroll-wrap { overflow-x:auto; position:relative; }
 .pl-report .pl-table { width:100%; border-collapse:collapse; font-size:13px; min-width:600px; }
 .pl-report .pl-table th { font-size:12px; font-weight:600; color:#666; padding:8px 12px; text-align:center; border-bottom:2px solid #7E57C2; white-space:nowrap; }
@@ -2122,9 +2131,30 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
             <button class="pl-btn pl-btn-primary" onclick="loadPL()">Refresh</button>
           </div>
         </div>
-        <div id="plSummaryView" style="padding:24px">
+        <div id="plSummaryView" style="padding:24px;position:relative">
           <div id="plSummaryCards" style="display:flex;gap:16px;flex-wrap:wrap;justify-content:center"></div>
           <div id="plSummaryGP" style="text-align:center;margin-top:20px"></div>
+          <!-- Group details slide-over -->
+          <div id="plGroupSlide" class="pl-slide hidden">
+            <div class="pl-slide-header">
+              <div>
+                <h3 id="plSlideTitle" style="margin:0;font-size:15px;font-weight:700"></h3>
+                <p id="plSlideSubtitle" style="margin:2px 0 0 0;font-size:12px;color:var(--text2)"></p>
+              </div>
+              <button class="pl-slide-close" onclick="closePlGroupSlide()">✕</button>
+            </div>
+            <div class="pl-slide-body">
+              <div style="overflow:auto;max-height:60vh">
+                <table class="pl-table" style="margin:0">
+                  <thead><tr><th>Date</th><th>Vch No</th><th>Vch Type</th><th class="r">Debit</th><th class="r">Credit</th></tr></thead>
+                  <tbody id="plSlideBody"></tbody>
+                </table>
+              </div>
+              <div id="plSlideEmpty" style="display:none;padding:20px;text-align:center;color:var(--text2)">No vouchers found for this group in the selected period.</div>
+              <div id="plSlideLoader" style="display:none;padding:20px;text-align:center;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:8px">Loading...</div></div>
+            </div>
+          </div>
+          <div id="plSlideOverlay" class="pl-slide-overlay hidden" onclick="closePlGroupSlide()"></div>
         </div>
         <div class="pl-scroll-wrap" id="plDetailView" style="display:none">
           <table class="pl-table" id="plTable">
@@ -6585,12 +6615,15 @@ function plRenderSummary(d) {
     let gp = (sales + di) - (os + purchases + cs);
     let np = gp + iinc - ie;
     function sideTable(title, rows, total) {
+        const clickable = new Set(['Opening Stock','Purchase Account','Sales Account','Direct Income','Closing Stock','Indirect Income','Indirect Expenses']);
         let tr = rows.map(it => {
             let cls = 'pl-st' + (it.strong ? ' pl-st-strong' : '') + (it.sub ? ' pl-st-sub' : '');
             let lbl = it.sub ? '<span class="pl-st-sub-lbl">' + it.lbl + '</span>' : it.lbl;
             let dval = it.abs ? Math.abs(it.val) : it.val;
             let vcls = (dval < 0 ? ' red' : '') + (it.strong ? ' pl-st-val' : '');
-            return '<tr class="' + cls + '"><td>' + lbl + '</td><td class="' + vcls + '">' + plFmt(dval) + '</td></tr>';
+            let isClick = clickable.has(it.lbl);
+            let rowAttr = isClick ? ' data-group="' + esc(it.lbl) + '" onclick="openPlGroupSlide(this.dataset.group)" title="View details"' : '';
+            return '<tr class="' + cls + '"' + rowAttr + '><td>' + lbl + '</td><td class="' + vcls + '">' + plFmt(dval) + '</td></tr>';
         }).join('');
         return '<table class="pl-side"><thead><tr><th colspan="2">' + title + '</th></tr></thead><tbody>' + tr + '</tbody></table>';
     }
@@ -6614,6 +6647,126 @@ function plRenderSummary(d) {
         '<div class="pl-statement">' + sideTable('Expenses (Dr)', leftRows, leftTotal) + sideTable('Income (Cr)', rightRows, rightTotal) + '</div>';
     let npCls = np < 0 ? ' red' : '';
     document.getElementById('plSummaryGP').innerHTML = '<div class="pl-gp-box pl-np-box"><div class="gp-label">Net Profit</div><div class="gp-val' + npCls + '">' + plFmt(np) + '</div><div class="pl-np-formula">Gross Profit + Indirect Income − Indirect Expenses</div></div>';
+}
+function openPlGroupSlide(group) {
+    let slide = document.getElementById('plGroupSlide');
+    let overlay = document.getElementById('plSlideOverlay');
+    let body = document.getElementById('plSlideBody');
+    let empty = document.getElementById('plSlideEmpty');
+    let loader = document.getElementById('plSlideLoader');
+    document.getElementById('plSlideTitle').textContent = group + ' — Voucher Details';
+    let fySel = document.getElementById('plFYSelect');
+    let fyVal = fySel ? fySel.value : 'all';
+    let from, to;
+    if (fyVal === 'all') { from = '2025-04-01'; to = '2027-03-31'; }
+    else { let parts = fyVal.split('-'); from = parts[0] + '-04-01'; to = parts[1] + '-03-31'; }
+    let msVals = getMSValues('plPeriod');
+    if (msVals.length && _plLabels && _plLabels.length) {
+        let selLabels = msVals.map(i => _plLabels[+i]).filter(Boolean);
+        if (selLabels.length) {
+            let allMonths = [];
+            let cur = new Date(from), end = new Date(to);
+            let mons = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            while (cur <= end) {
+                allMonths.push(mons[cur.getMonth()] + '-' + String(cur.getFullYear()).slice(2));
+                cur.setMonth(cur.getMonth() + 1);
+            }
+            let selSet = new Set(selLabels);
+            let matchStart = allMonths.findIndex(m => selSet.has(m));
+            let matchEnd = -1;
+            for (let i = allMonths.length - 1; i >= 0; i--) { if (selSet.has(allMonths[i])) { matchEnd = i; break; } }
+            if (matchStart >= 0 && matchEnd >= 0) {
+                let sy = 2000 + parseInt(allMonths[matchStart].slice(4));
+                let sm = mons.indexOf(allMonths[matchStart].slice(0, 3)) + 1;
+                let ey = 2000 + parseInt(allMonths[matchEnd].slice(4));
+                let em = mons.indexOf(allMonths[matchEnd].slice(0, 3)) + 1;
+                from = sy + '-' + String(sm).padStart(2, '0') + '-01';
+                to = ey + '-' + String(em).padStart(2, '0') + '-' + new Date(ey, em, 0).getDate();
+            }
+        }
+    }
+    document.getElementById('plSlideSubtitle').textContent = 'Period: ' + from + ' to ' + to;
+    body.innerHTML = '';
+    empty.style.display = 'none';
+    loader.style.display = 'block';
+    slide.classList.remove('hidden');
+    overlay.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    fetch('/api/pl-group-details?group=' + encodeURIComponent(group) + '&from=' + from + '&to=' + to)
+        .then(r => r.json())
+        .then(d => {
+            loader.style.display = 'none';
+            let rows = d.rows || [];
+            if (!rows.length) { empty.style.display = 'block'; return; }
+            let totalDr = 0, totalCr = 0;
+            let html = rows.map((row, idx) => {
+                totalDr += row.debit || 0;
+                totalCr += row.credit || 0;
+                let dateStr = row.date ? new Date(row.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+                let canDrill = row.guid && row.vch_type !== 'Stock';
+                let rCls = canDrill ? ' style="cursor:pointer" onclick="openPlVoucherDetail(\'' + esc(row.guid) + '\')" title="Click to view full voucher"' : '';
+                return '<tr' + rCls + '><td>' + dateStr + '</td><td>' + esc(row.vch_no) + '</td><td>' + esc(row.vch_type) + (row.party ? ' <span style="color:var(--text2);font-size:11px">(' + esc(row.party) + ')</span>' : '') + '</td><td class="r">' + (row.debit ? plFmt(row.debit) : '') + '</td><td class="r">' + (row.credit ? plFmt(row.credit) : '') + '</td></tr>';
+            }).join('');
+            html += '<tr style="font-weight:700;border-top:2px solid var(--border)"><td colspan="3">Total (' + rows.length + ' entries)</td><td class="r">' + plFmt(totalDr) + '</td><td class="r">' + plFmt(totalCr) + '</td></tr>';
+            body.innerHTML = html;
+        })
+        .catch(e => { loader.style.display = 'none'; empty.textContent = 'Error: ' + e.message; empty.style.display = 'block'; });
+}
+function closePlGroupSlide() {
+    document.getElementById('plGroupSlide').classList.add('hidden');
+    document.getElementById('plSlideOverlay').classList.add('hidden');
+    document.body.style.overflow = '';
+}
+function openPlVoucherDetail(guid) {
+    if (!guid) return;
+    let overlay = document.createElement('div');
+    overlay.className = 'pl-slide-overlay';
+    overlay.style.zIndex = '1100';
+    overlay.onclick = function() { overlay.remove(); };
+    let panel = document.createElement('div');
+    panel.className = 'pl-slide';
+    panel.style.zIndex = '1101';
+    panel.style.width = '640px';
+    panel.innerHTML = '<div class="pl-slide-header"><div><h3 style="margin:0;font-size:15px;font-weight:700">Voucher Detail</h3><p id="plVchDetailSub" style="margin:2px 0 0 0;font-size:12px;color:var(--text2)">Loading...</p></div><button class="pl-slide-close" onclick="this.closest(\'.pl-slide\').previousElementSibling.remove();this.closest(\'.pl-slide\').remove();">✕</button></div><div class="pl-slide-body" id="plVchDetailBody"><div style="padding:20px;text-align:center;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:8px">Loading voucher...</div></div></div>';
+    document.body.appendChild(overlay);
+    document.body.appendChild(panel);
+    requestAnimationFrame(() => { overlay.classList.remove('hidden'); panel.classList.remove('hidden'); });
+    fetch('/api/voucher-detail?guid=' + encodeURIComponent(guid))
+        .then(r => r.json())
+        .then(d => {
+            let body = document.getElementById('plVchDetailBody');
+            if (!body) return;
+            let html = '';
+            if (d.accounting && d.accounting.length) {
+                html += '<h4 style="margin:0 0 8px;font-size:13px;color:var(--text2)">Accounting Details</h4>';
+                html += '<table class="pl-table" style="margin:0 0 16px"><thead><tr><th>Ledger</th><th class="r">Amount</th><th class="r">CGST</th><th class="r">SGST</th><th class="r">IGST</th></tr></thead><tbody>';
+                d.accounting.forEach(a => {
+                    let amt = Number(a.amount) || 0;
+                    html += '<tr><td>' + esc(a.ledger) + '</td><td class="r">' + plFmt(amt) + '</td><td class="r">' + plFmt(a.cgst_amount) + '</td><td class="r">' + plFmt(a.sgst_amount) + '</td><td class="r">' + plFmt(a.igst_amount) + '</td></tr>';
+                });
+                html += '</tbody></table>';
+            }
+            if (d.inventory && d.inventory.length) {
+                html += '<h4 style="margin:0 0 8px;font-size:13px;color:var(--text2)">Inventory Details</h4>';
+                html += '<table class="pl-table" style="margin:0 0 16px"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>';
+                d.inventory.forEach(i => {
+                    html += '<tr><td>' + esc(i.item) + '</td><td class="r">' + (i.quantity || '') + '</td><td class="r">' + plFmt(i.rate) + '</td><td class="r">' + plFmt(i.amount) + '</td></tr>';
+                });
+                html += '</tbody></table>';
+            }
+            if (d.bills && d.bills.length) {
+                html += '<h4 style="margin:0 0 8px;font-size:13px;color:var(--text2)">Bill Details</h4>';
+                html += '<table class="pl-table" style="margin:0"><thead><tr><th>Bill Name</th><th>Type</th><th class="r">Amount</th></tr></thead><tbody>';
+                d.bills.forEach(b => {
+                    html += '<tr><td>' + esc(b.name) + '</td><td>' + esc(b.billtype) + '</td><td class="r">' + plFmt(b.amount) + '</td></tr>';
+                });
+                html += '</tbody></table>';
+            }
+            if (!html) html = '<div style="padding:20px;text-align:center;color:var(--text2)">No details found for this voucher.</div>';
+            body.innerHTML = html;
+            document.getElementById('plVchDetailSub').textContent = 'Voucher: ' + guid;
+        })
+        .catch(e => { let b = document.getElementById('plVchDetailBody'); if (b) b.innerHTML = '<div style="padding:20px;text-align:center;color:var(--error)">Error: ' + e.message + '</div>'; });
 }
 function plFmt(v) {
     if (v === null || v === undefined) return '<span class="pl-neg">—</span>';
