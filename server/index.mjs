@@ -2952,7 +2952,7 @@ app.get('/api/items/summary', async (req, res) => {
             } catch (e) { console.error('Tally closing error:', e.message); }
         }
         let computedStock = {};
-        if (hasPeriod && names.length) {
+        if (names.length) {
             let useFifo = (main === 'Vehicles');
             if (useFifo) {
                 let ph4 = names.map(() => '?').join(',');
@@ -3016,7 +3016,7 @@ app.get('/api/items/summary', async (req, res) => {
             let cq = +t.cn_qty || 0, cv = +t.cn_val || 0;
             let fromOpening = (pq === 0 && sq > 0);
             let balQty, balVal;
-            if (hasPeriod && computedStock[row.name] !== undefined) {
+            if (computedStock[row.name] !== undefined) {
                 balQty = computedStock[row.name].qty;
                 balVal = computedStock[row.name].val;
             } else {
@@ -3030,6 +3030,9 @@ app.get('/api/items/summary', async (req, res) => {
                     balVal = balQty > 0 ? Math.round(avgRate * balQty * 100) / 100 : 0;
                 }
             }
+            // ensure closing stock is non-negative for display (upper table)
+            if (balQty < 0) balQty = 0;
+            if (balVal < 0) balVal = 0;
             let cogs = pv + cv - balVal;
             let gp = fromOpening ? 0 : (sv - cogs);
             let gpPct = (sv > 0 && !fromOpening) ? (gp / sv * 100) : 0;
