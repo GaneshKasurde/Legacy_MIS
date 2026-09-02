@@ -2382,10 +2382,13 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
         <!-- Overview -->
         <div class="bk-tab-panel" id="bkP-overview">
           <div class="bk-kpi-grid" id="bkKpis"></div>
+          <div class="bk-chart"><div class="bk-chart-title">Booking Vs Billing Trend (Monthly)</div><div style="height:320px"><canvas id="bkBillingTrendChart"></canvas></div></div>
+          <div class="bk-sec"><h3><span class="bk-dot"></span>Top Customers by Booking Amount</h3><div class="bk-tw" id="bkTopCustomersTable"></div><div style="height:260px;margin-top:16px"><canvas id="bkTopCustomersChart" style="display:none"></canvas></div></div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-            <div class="bk-chart"><div class="bk-chart-title">Booking Funnel</div><div style="height:260px"><canvas id="bkFunnelChart"></canvas></div></div>
-            <div class="bk-chart"><div class="bk-chart-title">Status Distribution</div><div style="height:260px"><canvas id="bkStatusPie"></canvas></div></div>
+            <div class="bk-chart"><div class="bk-chart-title">Booking Status</div><div style="height:280px"><canvas id="bkStatusPie"></canvas></div></div>
+            <div class="bk-chart"><div class="bk-chart-title">Pending Booking Ageing</div><div style="height:280px"><canvas id="bkPendingAgeingPie"></canvas></div></div>
           </div>
+          <div class="bk-chart"><div class="bk-chart-title">Daily Booking Trend - Current Month</div><div style="height:260px"><canvas id="bkDailyTrendChart"></canvas></div></div>
         </div>
         <!-- Summary -->
         <div class="bk-tab-panel hidden" id="bkP-summary">
@@ -7232,39 +7235,102 @@ function _bkRenderBooking(r) {
 }
 
 function bkRenderOverview(r) {
-    let o = r.overview;
+    let o = r.overview || {};
+    function fmtAmt(v){ let n=Number(v)||0; return '₹'+n.toLocaleString('en-IN'); }
     let kpis = [
-        { l:'Total Bookings', v:o.totalBookings, c:'' },
-        { l:'Delivered', v:o.delivered, c:'green' },
-        { l:'Cancelled', v:o.cancelled, c:'red' },
-        { l:'Invoiced', v:o.invoiced, c:'blue' },
-        { l:'Open', v:o.open, c:'warn' },
-        { l:'Pending', v:o.pending, c:'' },
-        { l:'Delivery Rate', v:o.deliveryRate+'%', c:'green' },
-        { l:'Cancellation Rate', v:o.cancellationRate+'%', c:'red' },
-        { l:'Avg Delivery Days', v:o.avgBookingToDeliveryDays, c:'' },
-        { l:'Median Delivery Days', v:o.medianBookingToDeliveryDays, c:'' },
-        { l:'180+ Day Stuck', v:o.stuck180plus, c:'red' },
-        { l:'Repeat Customers', v:o.repeatCustomers, c:'blue' }
+        { l:'Total Bookings', v:bkNum(o.totalBookings||0), c:'' },
+        { l:'Total Booking Amount', v:fmtAmt(o.totalBookingAmount||0), c:'blue' },
+        { l:'Billed Amount', v:fmtAmt(o.billedAmount||0), c:'green' },
+        { l:'Pending Amount', v:fmtAmt(o.pendingAmount||0), c:'warn' },
+        { l:'Conversion Rate', v:(o.conversionRate!=null?o.conversionRate:0)+'%', c:'green' },
+        { l:'Customers', v:bkNum(o.customers!=null?o.customers:o.uniqueCustomers||0), c:'' }
     ];
-    document.getElementById('bkKpis').innerHTML = kpis.map(k => '<div class="bk-kpi '+k.c+'"><div class="kl">'+k.l+'</div><div class="kv">'+bkNum(k.v)+'</div></div>').join('');
+    document.getElementById('bkKpis').innerHTML = kpis.map(k => '<div class="bk-kpi '+k.c+'"><div class="kl">'+k.l+'</div><div class="kv">'+k.v+'</div></div>').join('');
 
-    let f = r.statusAnalysis?.funnel || {};
-    if (_bkCharts.funnel) _bkCharts.funnel.destroy();
-    let fc = document.getElementById('bkFunnelChart');
-    if (fc) _bkCharts.funnel = new Chart(fc.getContext('2d'), {
-        type:'bar', data:{ labels:['Bookings','Invoiced','Delivered'], datasets:[{ data:[f.booking||0,f.invoiced||0,f.delivered||0], backgroundColor:['#7C3AED','#3B82F6','#10B981'], borderRadius:6 }] },
-        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.04)'}}} }
-    });
+    // 2. Booking Vs Billing Trend (Monthly) - bar chart (amounts as requested)
+    let months = (r.bookingVsBilling && r.bookingVsBilling.months) || (r.monthlyTrend && r.monthlyTrend.months) || [];
+    if (_bkCharts.billingTrend) _bkCharts.billingTrend.destroy();
+    let bct = document.getElementById('bkBillingTrendChart');
+    if (bct && months.length) {
+        let labels = months.map(m=>m.month);
+        let bookingsAmt = months.map(m=>m.bookingAmount||0);
+        let billedAmt = months.map(m=>m.billedAmount||0);
+        _bkCharts.billingTrend = new Chart(bct.getContext('2d'), {
+            type:'bar',
+            data:{ labels, datasets:[
+                { label:'Booking Amount', data:bookingsAmt, backgroundColor:'#7C3AED', borderRadius:4 },
+                { label:'Billed Amount', data:billedAmt, backgroundColor:'#10B981', borderRadius:4 }
+            ]},
+            options:{ responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false}, plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11}}}, tooltip:{ callbacks:{ label:(ctx)=> ctx.dataset.label+': ₹'+Number(ctx.parsed.y).toLocaleString('en-IN') } }}, scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.06)'},beginAtZero:true, ticks:{ callback:(v)=> '₹'+Number(v).toLocaleString('en-IN') }}} }
+        });
+    }
 
+    // 3. Top Customers by Booking amount - table
+    let topByAmt = (r.customerAnalysis && r.customerAnalysis.topCustomersByAmount) || [];
+    let tcEl = document.getElementById('bkTopCustomersTable');
+    if (tcEl) {
+        if (!topByAmt.length) tcEl.innerHTML = '<div style="padding:16px;color:var(--text2)">No data</div>';
+        else {
+            let rows = topByAmt.map(c=>'<tr><td>'+bkEsc(c.name)+'</td><td>'+bkEsc(c.phone||'-')+'</td><td class="r">'+bkNum(c.bookings)+'</td><td class="r">'+fmtAmt(c.totalAmount)+'</td></tr>').join('');
+            tcEl.innerHTML = '<table class="bk-t"><thead><tr><th>Customer</th><th>Phone</th><th class="r">Bookings</th><th class="r">Total Amount</th></tr></thead><tbody>'+rows+'</tbody></table>';
+        }
+    }
+
+    // 4. Booking status donut
     let sts = (r.statusAnalysis?.statuses || []).slice(0,8);
     let colors = ['#10B981','#EF4444','#3B82F6','#F59E0B','#7C3AED','#EC4899','#6366F1','#8B5CF6'];
     if (_bkCharts.statusPie) _bkCharts.statusPie.destroy();
     let sp = document.getElementById('bkStatusPie');
     if (sp) _bkCharts.statusPie = new Chart(sp.getContext('2d'), {
         type:'doughnut', data:{ labels:sts.map(s=>s.status), datasets:[{ data:sts.map(s=>s.count), backgroundColor:colors, borderWidth:0 }] },
-        options:{ responsive:true, maintainAspectRatio:false, cutout:'55%', plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}} }
+        options:{ responsive:true, maintainAspectRatio:false, cutout:'60%', plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}} }
     });
+
+    // 5. Pending Booking aging donut
+    let ageing = r.pendingAgeing || r.ageingBucketData || [];
+    // fallback: compute from ageing if not provided
+    if (!ageing.length && r.ageing && r.ageing.bucketData) ageing = r.ageing.bucketData;
+    if (!ageing.length && r.ageing && Array.isArray(r.ageing)) ageing = r.ageing;
+    if (_bkCharts.pendingAgeingPie) _bkCharts.pendingAgeingPie.destroy();
+    let pap = document.getElementById('bkPendingAgeingPie');
+    if (pap && ageing.length) {
+        let labels = ageing.map(b=>b.label);
+        let data = ageing.map(b=>b.active!=null?b.active:b.count||0);
+        let cols = ageing.map(b=>b.color||'#7C3AED');
+        _bkCharts.pendingAgeingPie = new Chart(pap.getContext('2d'), {
+            type:'doughnut', data:{ labels, datasets:[{ data, backgroundColor:cols, borderWidth:0 }] },
+            options:{ responsive:true, maintainAspectRatio:false, cutout:'60%', plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}} }
+        });
+    } else if (pap) {
+        // fallback to ageing data from r.ageing
+        let buckets = (r.ageing && r.ageing.buckets) || ageing;
+        if (buckets && buckets.length) {
+            let labels = buckets.map(b=>b.label);
+            let data = buckets.map(b=>b.active||b.total||0);
+            let cols = buckets.map(b=>b.color||'#F59E0B');
+            if (_bkCharts.pendingAgeingPie) _bkCharts.pendingAgeingPie.destroy();
+            _bkCharts.pendingAgeingPie = new Chart(pap.getContext('2d'), {
+                type:'doughnut', data:{ labels, datasets:[{ data, backgroundColor:cols, borderWidth:0 }] },
+                options:{ responsive:true, maintainAspectRatio:false, cutout:'60%', plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}} }
+            });
+        }
+    }
+
+    // 6. Daily Booking Trend - line chart for current month
+    let daily = r.dailyTrend || [];
+    if (_bkCharts.dailyTrend) _bkCharts.dailyTrend.destroy();
+    let dct = document.getElementById('bkDailyTrendChart');
+    if (dct && daily.length) {
+        let labels = daily.map(d=>d.label||d.date?.slice(-2));
+        let counts = daily.map(d=>d.count||0);
+        _bkCharts.dailyTrend = new Chart(dct.getContext('2d'), {
+            type:'line',
+            data:{ labels, datasets:[{ label:'Bookings', data:counts, borderColor:'#3B82F6', backgroundColor:'rgba(59,130,246,0.15)', tension:0.35, fill:true, pointRadius:3, pointBackgroundColor:'#3B82F6', borderWidth:2 }]},
+            options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.06)'},beginAtZero:true, ticks:{precision:0}}} }
+        });
+    }
+    // cleanup old funnel if exists
+    if (_bkCharts.funnel) { try{_bkCharts.funnel.destroy();}catch{} delete _bkCharts.funnel; }
 }
 
 function bkRenderQuality(r) {

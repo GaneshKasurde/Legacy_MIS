@@ -5504,6 +5504,10 @@ app.get('/api/booking-analysis', async (req, res) => {
         const openCount = Object.entries(statusCounts).filter(([k]) => openStatuses.includes(k)).reduce((s, [, v]) => s + v, 0);
         const invoicedCount = statusCounts['invoiced'] || 0;
         const pendingCount = parsed.length - deliveredCount - cancelledCount;
+        function parseAmt(v){ if(v==null||v==='') return 0; let s=String(v).replace(/[,₹\s]/g,'').trim(); let n=parseFloat(s); return isNaN(n)?0:n; }
+        let totalBookingAmount=0, billedAmount=0, pendingAmount=0;
+        parsed.forEach(r=>{ let amt=parseAmt(r.SaleAmount); totalBookingAmount+=amt; let s=normStatus(r.Status); if(s==='invoiced') billedAmount+=amt; else if(s!=='cancelled' && s!=='delivered') pendingAmount+=amt; });
+        const conversionRate = parsed.length ? Math.round((deliveredCount / parsed.length)*100) : 0;
 
         // Booking to delivery days
         let deliveryDays = [];
@@ -5523,11 +5527,15 @@ app.get('/api/booking-analysis', async (req, res) => {
             const d = parseBookingDate(r.BookingDate);
             if (!d) return;
             const key = d.toISOString().slice(0, 7);
-            if (!monthMap[key]) monthMap[key] = { count: 0, delivered: 0, cancelled: 0 };
+            if (!monthMap[key]) monthMap[key] = { count: 0, delivered: 0, cancelled: 0, billed: 0, bookingAmount: 0, billedAmount: 0 };
             monthMap[key].count++;
             const s = normStatus(r.Status);
             if (s === 'delivered') monthMap[key].delivered++;
             if (s === 'cancelled') monthMap[key].cancelled++;
+            if (s === 'invoiced') monthMap[key].billed++;
+            let amt=parseAmt(r.SaleAmount);
+            monthMap[key].bookingAmount+=amt;
+            if (s === 'invoiced') monthMap[key].billedAmount+=amt;
         });
         const today = new Date();
         const currentMonth = today.toISOString().slice(0, 7);
@@ -5536,7 +5544,7 @@ app.get('/api/booking-analysis', async (req, res) => {
             const isPartial = k === currentMonth;
             const momGrowth = prevCount > 0 ? Math.round(((v.count - prevCount) / prevCount) * 100) : 0;
             prevCount = v.count;
-            return { month: k, label: k, count: v.count, delivered: v.delivered, cancelled: v.cancelled, momGrowth, isPartial };
+            return { month: k, label: k, count: v.count, delivered: v.delivered, cancelled: v.cancelled, billed: v.billed, bookingAmount: v.bookingAmount, billedAmount: v.billedAmount, momGrowth, isPartial };
         });
         const highestMonth = months.reduce((a, b) => a.count > b.count ? a : b, { month: '', count: 0 });
         const lowestMonth = months.reduce((a, b) => a.count < b.count ? a : b, { month: '', count: Infinity });
@@ -5550,6 +5558,11 @@ app.get('/api/booking-analysis', async (req, res) => {
         const recentAvg = recent3.length ? recent3.reduce((s, v) => s + v, 0) / recent3.length : 0;
         const earlierAvg = earlier3.length ? earlier3.reduce((s, v) => s + v, 0) / earlier3.length : recentAvg;
         const trendDirection = recentAvg > earlierAvg * 1.1 ? 'up' : recentAvg < earlierAvg * 0.9 ? 'down' : 'stable';
+        const dailyMap = {};
+        parsed.forEach(r=>{ const d=parseBookingDate(r.BookingDate); if(!d) return; const ym=d.toISOString().slice(0,7); if(ym!==currentMonth) return; const key=d.toISOString().slice(0,10); dailyMap[key]=(dailyMap[key]||0)+1; });
+        const daysInMonth = new Date(today.getFullYear(), today.getMonth()+1, 0).getDate();
+        const dailyTrend = [];
+        for(let dd=1; dd<=daysInMonth; dd++){ const key=currentMonth+'-'+String(dd).padStart(2,'0'); dailyTrend.push({date:key, label:String(dd), count: dailyMap[key]||0}); }
 
         // Model analysis
         const familyMap = {}, modelMap = {};
@@ -5610,6 +5623,9 @@ app.get('/api/booking-analysis', async (req, res) => {
         const repeatRate = uniqueCustomers ? Math.round((repeatCustomers / uniqueCustomers) * 100) : 0;
         const topCustomers = Object.values(custMap).sort((a, b) => b.models.size - a.models.size || 0).slice(0, 20)
             .map(c => ({ name: c.name, phone: c.phone || '', bookings: (customerDedup[normPhone(c.phone) || String(c.name).toLowerCase()] || 1), models: Array.from(c.models).filter(Boolean).slice(0, 5) }));
+        const customerAmountMap = {};
+        parsed.forEach(r=>{ let amt=parseAmt(r.SaleAmount); let key = normPhone(r.PhoneNo) || normEmail(r.Bookingmail) || String(r.CustomerName||'').trim().toLowerCase(); if(!key) return; if(!customerAmountMap[key]) customerAmountMap[key]={name:String(r.CustomerName||'').trim()||'Unknown', phone:r.PhoneNo||'', amount:0, count:0}; customerAmountMap[key].amount+=amt; customerAmountMap[key].count++; });
+        const topCustomersByAmount = Object.values(customerAmountMap).sort((a,b)=>b.amount-a.amount).slice(0,10).map(c=>({name:c.name, phone:c.phone, totalAmount:c.amount, bookings:c.count}));
 
         // Enquiry analysis
         const sourceMap = {};
@@ -5796,7 +5812,8 @@ app.get('/api/booking-analysis', async (req, res) => {
                 'Dealer': ['Dealer', 'DealerName', 'SapParentCode', 'INSNumber']
             },
             overview: {
-                totalBookings: parsed.length, delivered: deliveredCount, cancelled: cancelledCount, invoiced: invoicedCount,
+                totalBookings: parsed.length, totalBookingAmount, billedAmount, pendingAmount, conversionRate, customers: uniqueCustomers,
+                delivered: deliveredCount, cancelled: cancelledCount, invoiced: invoicedCount,
                 open: openCount, pending: pendingCount,
                 deliveryRate: parsed.length ? Math.round((deliveredCount / parsed.length) * 100) : 0,
                 cancellationRate: parsed.length ? Math.round((cancelledCount / parsed.length) * 100) : 0,
@@ -5806,7 +5823,10 @@ app.get('/api/booking-analysis', async (req, res) => {
             statusAnalysis: { statuses, funnel },
             monthlyTrend: { months, highestMonth: { month: highestMonth.month, count: highestMonth.count }, lowestMonth: { month: lowestMonth.month, count: lowestMonth.count }, movingAvg, trendDirection },
             modelAnalysis: { byFamily, topModels, totalFamilies: uniqueFamilies, totalModels: uniqueModels },
-            customerAnalysis: { totalCustomers: uniqueCustomers, uniqueByPhone: Object.keys(phoneMap).length, uniqueByEmail: Object.keys(emailMap).length, repeatByPhone: countRepeats(phoneMap), topCustomers, repeatRate },
+            customerAnalysis: { totalCustomers: uniqueCustomers, uniqueByPhone: Object.keys(phoneMap).length, uniqueByEmail: Object.keys(emailMap).length, repeatByPhone: countRepeats(phoneMap), topCustomers, topCustomersByAmount, repeatRate },
+            bookingVsBilling: { months },
+            pendingAgeing: ageingBucketData,
+            dailyTrend,
             enquiryAnalysis: { sources, totalSources: uniqueSources, unknownCount },
             monthSummary,
             ageing
