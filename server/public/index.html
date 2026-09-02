@@ -698,15 +698,39 @@ td.neg { color:var(--error); }
 [data-theme="dark"] .pl-side tbody td{color:#E2E8F0}
 [data-theme="dark"] .pl-side tfoot td{color:#F1F5F9}
 @media (max-width:760px){.pl-statement{flex-direction:column}.pl-side{width:100%}.pl-side+.pl-side{border-left:none;border-top:2px solid var(--border)}}
-.pl-slide{position:fixed;top:0;right:0;width:560px;max-width:92vw;height:100vh;background:var(--card);border-left:1px solid var(--border);box-shadow:-12px 0 32px rgba(0,0,0,.18);z-index:1001;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .28s ease}
+.pl-slide{position:fixed;top:0;right:0;width:920px;max-width:96vw;height:100vh;background:var(--card);border-left:1px solid var(--border);box-shadow:-12px 0 32px rgba(0,0,0,.18);z-index:1001;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .28s ease}
 .pl-slide:not(.hidden){transform:translateX(0)}
-.pl-slide-header{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 20px;border-bottom:1px solid var(--border);flex-shrink:0}
-.pl-slide-close{background:var(--bg);border:1px solid var(--border);width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;color:var(--text2)}
-.pl-slide-body{flex:1;overflow:auto;padding:16px}
+.pl-slide-header{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 24px;border-bottom:1px solid var(--border);flex-shrink:0}
+.pl-slide-close{background:var(--bg);border:1px solid var(--border);width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:18px;color:var(--text2)}
+.pl-slide-body{flex:1;overflow:auto;padding:20px 24px;max-height:100vh}
+.pl-slide-toolbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.pl-slide-search{flex:1;min-width:200px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--card);color:var(--text)}
+.pl-slide-colfilter{position:relative}
+.pl-slide-colbtn{background:var(--bg);border:1px solid var(--border);padding:9px 14px;border-radius:8px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer}
+.pl-slide-colmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 6px;display:none;z-index:1100;min-width:180px}
+.pl-slide-colmenu.open{display:block}
+.pl-slide-colmenu label{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:13px;color:var(--text);cursor:pointer;border-radius:6px}
+.pl-slide-colmenu label:hover{background:var(--hover)}
+.pl-slide-colmenu input{accent-color:#7E57C2}
+.pl-slide-typeactions{display:flex;gap:10px;padding:2px 10px 6px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.pl-slide-typeactions a{font-size:12px;font-weight:600;color:#7E57C2;cursor:pointer;text-decoration:none}
+.pl-slide-typeactions a:hover{text-decoration:underline}
+.pl-slide-typemenu{min-width:220px}
+.pl-slide-scroll .pl-table thead th{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,#7E57C2,#5B3FA0);color:#fff;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.03em;border-color:#5B3FA0;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+[data-theme="dark"] .pl-slide-scroll .pl-table thead th{background:linear-gradient(135deg,#7E57C2,#5B3FA0);color:#fff}
+[data-theme="dark"] .pl-slide-search{background:var(--card);color:var(--text)}
 .pl-slide-overlay{position:fixed;inset:0;background:rgba(0,0,0,.32);z-index:1000}
 .pl-slide-overlay.hidden{display:none}
 .pl-side tbody tr[data-group]{cursor:pointer}
 .pl-side tbody tr[data-group]:hover{background:var(--hover)}
+.pl-slide-body .pl-table { width:100%; border-collapse:collapse; font-size:14px; min-width:700px; }
+.pl-slide-body .pl-table th { font-size:13px; font-weight:700; color:#444; padding:14px 16px; text-align:left; border:1px solid #E2E8F0; border-bottom:2px solid #7E57C2; white-space:nowrap; background:var(--card); position:static; }
+.pl-slide-body .pl-table td { padding:13px 16px; text-align:left; white-space:nowrap; font-size:14px; color:var(--text); border:1px solid #E2E8F0; position:static; }
+.pl-slide-body .pl-table td.r, .pl-slide-body .pl-table th.r { text-align:right; font-weight:600; }
+.pl-slide-body .pl-table tbody tr:hover td { background:var(--hover); }
+.pl-slide-body .pl-table tbody tr { cursor:pointer; }
+.pl-slide-body .pl-table tbody tr td:first-child, .pl-slide-body .pl-table tbody tr td:last-child { position:static; }
+.pl-slide-body .pl-table tbody tr td { position:static; }
 .pl-report .pl-scroll-wrap { overflow-x:auto; position:relative; }
 .pl-report .pl-table { width:100%; border-collapse:collapse; font-size:13px; min-width:600px; }
 .pl-report .pl-table th { font-size:12px; font-weight:600; color:#666; padding:8px 12px; text-align:center; border-bottom:2px solid #7E57C2; white-space:nowrap; }
@@ -2144,9 +2168,43 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
               <button class="pl-slide-close" onclick="closePlGroupSlide()">✕</button>
             </div>
             <div class="pl-slide-body">
-              <div style="overflow:auto;max-height:60vh">
-                <table class="pl-table" style="margin:0">
-                  <thead><tr><th>Date</th><th>Vch No</th><th>Vch Type</th><th class="r">Debit</th><th class="r">Credit</th></tr></thead>
+              <div class="pl-slide-toolbar">
+                <input id="plSlideSearch" type="text" class="pl-slide-search" placeholder="Search Date, Vch No, Type, Ledger, Party..." oninput="plSlideFilter()">
+                <div class="pl-slide-colfilter">
+                  <button class="pl-slide-colbtn" onclick="plSlideToggleTypeMenu(event)">Vch Type &#9660;</button>
+                  <div class="pl-slide-colmenu pl-slide-typemenu" id="plSlideTypeMenu">
+                    <div style="padding:6px 10px 2px;font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:.04em">Filter Voucher Types</div>
+                    <div class="pl-slide-typeactions">
+                      <a href="javascript:void(0)" onclick="plSlideTypeAll()">All</a>
+                      <a href="javascript:void(0)" onclick="plSlideTypeNone()">None</a>
+                    </div>
+                    <div id="plSlideTypeList" style="max-height:220px;overflow:auto"></div>
+                  </div>
+                </div>
+                <div class="pl-slide-colfilter">
+                  <button class="pl-slide-colbtn" onclick="plSlideToggleColMenu(event)">Columns &#9660;</button>
+                  <div class="pl-slide-colmenu" id="plSlideColMenu">
+                    <label><input type="checkbox" data-col="date" checked onchange="plSlideApplyCols()"> Date</label>
+                    <label><input type="checkbox" data-col="vchno" checked onchange="plSlideApplyCols()"> Vch No</label>
+                    <label><input type="checkbox" data-col="vchtype" checked onchange="plSlideApplyCols()"> Vch Type</label>
+                    <label><input type="checkbox" data-col="party" checked onchange="plSlideApplyCols()"> Ledger / Party</label>
+                    <label><input type="checkbox" data-col="debit" checked onchange="plSlideApplyCols()"> Debit</label>
+                    <label><input type="checkbox" data-col="credit" checked onchange="plSlideApplyCols()"> Credit</label>
+                  </div>
+                </div>
+              </div>
+              <div class="pl-slide-scroll" style="overflow:auto;max-height:70vh">
+                <table class="pl-table" id="plSlideTable" style="margin:0">
+                  <thead>
+                    <tr>
+                      <th data-th="date">Date</th>
+                      <th data-th="vchno">Vch No</th>
+                      <th data-th="vchtype">Vch Type</th>
+                      <th data-th="party">Ledger / Party</th>
+                      <th data-th="debit" class="r">Debit</th>
+                      <th data-th="credit" class="r">Credit</th>
+                    </tr>
+                  </thead>
                   <tbody id="plSlideBody"></tbody>
                 </table>
               </div>
@@ -6535,6 +6593,8 @@ let _plLabels = [], _plData = [];
 let _plExp = {};
 let _plSubData = {};
 let _lastFrom = '', _lastTo = '';
+let _plSlideRows = [];
+let _plSlideSelectedTypes = new Set();
 let _plSelectedMonths = null;
 let _plMode = 'summary';
 function plSetMode(mode) {
@@ -6698,20 +6758,108 @@ function openPlGroupSlide(group) {
             loader.style.display = 'none';
             let rows = d.rows || [];
             if (!rows.length) { empty.style.display = 'block'; return; }
-            let totalDr = 0, totalCr = 0;
-            let html = rows.map((row, idx) => {
-                totalDr += row.debit || 0;
-                totalCr += row.credit || 0;
-                let dateStr = row.date ? new Date(row.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
-                let canDrill = row.guid && row.vch_type !== 'Stock';
-                let rCls = canDrill ? ' style="cursor:pointer" onclick="openPlVoucherDetail(\'' + esc(row.guid) + '\')" title="Click to view full voucher"' : '';
-                return '<tr' + rCls + '><td>' + dateStr + '</td><td>' + esc(row.vch_no) + '</td><td>' + esc(row.vch_type) + (row.party ? ' <span style="color:var(--text2);font-size:11px">(' + esc(row.party) + ')</span>' : '') + '</td><td class="r">' + (row.debit ? plFmt(row.debit) : '') + '</td><td class="r">' + (row.credit ? plFmt(row.credit) : '') + '</td></tr>';
-            }).join('');
-            html += '<tr style="font-weight:700;border-top:2px solid var(--border)"><td colspan="3">Total (' + rows.length + ' entries)</td><td class="r">' + plFmt(totalDr) + '</td><td class="r">' + plFmt(totalCr) + '</td></tr>';
-            body.innerHTML = html;
+            _plSlideRows = rows;
+            populatePlSlideTypes();
+            renderPlSlideRows();
+            let searchEl = document.getElementById('plSlideSearch');
+            if (searchEl) searchEl.value = '';
+            plSlideApplyCols();
         })
         .catch(e => { loader.style.display = 'none'; empty.textContent = 'Error: ' + e.message; empty.style.display = 'block'; });
 }
+function renderPlSlideRows() {
+    let body = document.getElementById('plSlideBody');
+    let rows = _plSlideRows || [];
+    let q = (document.getElementById('plSlideSearch') ? document.getElementById('plSlideSearch').value : '').trim().toLowerCase();
+    let activeTypes = _plSlideSelectedTypes;
+    let filtered = rows.filter(r => {
+        if (q) {
+            let hay = [r.date, r.vch_no, r.vch_type, r.ledger, r.party, r.grp].filter(Boolean).join(' ').toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+        }
+        if (activeTypes.size && !activeTypes.has(r.vch_type || '')) return false;
+        return true;
+    });
+    if (!filtered.length) {
+        document.getElementById('plSlideEmpty').style.display = 'block';
+        document.getElementById('plSlideEmpty').textContent = q || activeTypes.size ? 'No rows match your filters.' : 'No vouchers found for this group in the selected period.';
+        body.innerHTML = '';
+        return;
+    }
+    document.getElementById('plSlideEmpty').style.display = 'none';
+    let totalDr = 0, totalCr = 0;
+    filtered.forEach(row => { totalDr += row.debit || 0; totalCr += row.credit || 0; });
+    let html = filtered.map((row, idx) => {
+        let dateStr = row.date ? new Date(row.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+        let partyLabel = row.party || row.grp || row.ledger || '';
+        let canDrill = row.guid && row.vch_type !== 'Stock';
+        let rCls = canDrill ? ' style="cursor:pointer" onclick="openPlVoucherDetail(\'' + esc(row.guid) + '\')" title="Click to view full voucher"' : '';
+        return '<tr data-idx="' + idx + '"' + rCls + '>' +
+            '<td data-c="date">' + dateStr + '</td>' +
+            '<td data-c="vchno">' + esc(row.vch_no) + '</td>' +
+            '<td data-c="vchtype">' + esc(row.vch_type) + '</td>' +
+            '<td data-c="party">' + esc(partyLabel) + '</td>' +
+            '<td data-c="debit" class="r">' + (row.debit ? plFmt(row.debit) : '') + '</td>' +
+            '<td data-c="credit" class="r">' + (row.credit ? plFmt(row.credit) : '') + '</td></tr>';
+    }).join('');
+    html += '<tr data-total style="font-weight:700;border-top:2px solid var(--border)"><td data-c="date" colspan="4">Total (' + filtered.length + ' entries)</td><td data-c="debit" class="r">' + plFmt(totalDr) + '</td><td data-c="credit" class="r">' + plFmt(totalCr) + '</td></tr>';
+    body.innerHTML = html;
+    plSlideApplyCols();
+}
+function plSlideFilter() { renderPlSlideRows(); }
+function populatePlSlideTypes() {
+    let list = document.getElementById('plSlideTypeList');
+    if (!list) return;
+    let types = {};
+    (_plSlideRows || []).forEach(r => { if (r.vch_type) types[r.vch_type] = true; });
+    let sorted = Object.keys(types).sort();
+    _plSlideSelectedTypes = new Set(sorted);
+    list.innerHTML = sorted.map(t => '<label><input type="checkbox" data-type="' + esc(t) + '" checked onchange="plSlideTypeChange(this)"> ' + esc(t) + ' <span style="color:var(--text2);font-size:11px">(' + types[t] + ')</span></label>').join('') ||
+        '<div style="padding:6px 10px;color:var(--text2);font-size:12px">No types</div>';
+}
+function plSlideTypeChange(cb) {
+    if (cb.checked) _plSlideSelectedTypes.add(cb.dataset.type);
+    else _plSlideSelectedTypes.delete(cb.dataset.type);
+    renderPlSlideRows();
+}
+function plSlideTypeAll() {
+    _plSlideSelectedTypes = new Set();
+    document.querySelectorAll('#plSlideTypeList input[data-type]').forEach(cb => { _plSlideSelectedTypes.add(cb.dataset.type); cb.checked = true; });
+    renderPlSlideRows();
+}
+function plSlideTypeNone() {
+    _plSlideSelectedTypes = new Set();
+    document.querySelectorAll('#plSlideTypeList input[data-type]').forEach(cb => cb.checked = false);
+    renderPlSlideRows();
+}
+function plSlideToggleTypeMenu(e) {
+    e.stopPropagation();
+    document.getElementById('plSlideTypeMenu').classList.toggle('open');
+}
+function plSlideToggleColMenu(e) {
+    e.stopPropagation();
+    document.getElementById('plSlideColMenu').classList.toggle('open');
+}
+function plSlideApplyCols() {
+    let menu = document.getElementById('plSlideColMenu');
+    if (!menu) return;
+    let checks = menu.querySelectorAll('input[data-col]');
+    checks.forEach(cb => {
+        let col = cb.dataset.col;
+        let on = cb.checked;
+        document.querySelectorAll('#plSlideTable th[data-th="' + col + '"], #plSlideBody td[data-c="' + col + '"]').forEach(el => {
+            el.style.display = on ? '' : 'none';
+        });
+    });
+}
+document.addEventListener('click', function (e) {
+    if (e.target.closest && !e.target.closest('.pl-slide-colfilter')) {
+        let m = document.getElementById('plSlideColMenu');
+        if (m) m.classList.remove('open');
+        let tm = document.getElementById('plSlideTypeMenu');
+        if (tm) tm.classList.remove('open');
+    }
+});
 function closePlGroupSlide() {
     document.getElementById('plGroupSlide').classList.add('hidden');
     document.getElementById('plSlideOverlay').classList.add('hidden');
