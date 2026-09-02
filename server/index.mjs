@@ -5581,7 +5581,7 @@ app.get('/api/booking-analysis', async (req, res) => {
         const earlierAvg = earlier3.length ? earlier3.reduce((s, v) => s + v, 0) / earlier3.length : recentAvg;
         const trendDirection = recentAvg > earlierAvg * 1.1 ? 'up' : recentAvg < earlierAvg * 0.9 ? 'down' : 'stable';
         // Daily trend: use last month with data (not necessarily current calendar month) so it always shows activity
-        const lastDataMonth = sortedMonths.length ? sortedMonths[sortedMonths.length-1] : currentMonth;
+        const lastDataMonth = months.length ? months[months.length-1].month : currentMonth;
         const dailyMap = {};
         parsed.forEach(r=>{ const d=parseBookingDate(r.BookingDate); if(!d) return; const ym=d.toISOString().slice(0,7); if(ym!==lastDataMonth) return; const key=d.toISOString().slice(0,10); dailyMap[key]=(dailyMap[key]||0)+1; });
         const [y,m]=lastDataMonth.split('-').map(Number);
