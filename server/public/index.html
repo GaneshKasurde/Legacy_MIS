@@ -7254,7 +7254,7 @@ function bkRenderOverview(r) {
     ];
     document.getElementById('bkKpis').innerHTML = kpis.map(k => '<div class="bk-kpi '+k.c+'"><div class="kl">'+k.l+'</div><div class="kv">'+k.v+'</div></div>').join('');
 
-    // 2. Booking Vs Billing Trend (Monthly) - bar chart (amounts as requested)
+    // 2. Booking Vs Billing Trend (Monthly) - bar chart (amounts, fallback to counts if amounts are zero)
     let months = (r.bookingVsBilling && r.bookingVsBilling.months) || (r.monthlyTrend && r.monthlyTrend.months) || [];
     if (_bkCharts.billingTrend) _bkCharts.billingTrend.destroy();
     let bct = document.getElementById('bkBillingTrendChart');
@@ -7262,13 +7262,17 @@ function bkRenderOverview(r) {
         let labels = months.map(m=>m.month);
         let bookingsAmt = months.map(m=>m.bookingAmount||0);
         let billedAmt = months.map(m=>m.billedAmount||0);
+        let useAmounts = bookingsAmt.some(v=>v>0) || billedAmt.some(v=>v>0);
+        let bookingsData = useAmounts ? bookingsAmt : months.map(m=>m.count||0);
+        let billedData = useAmounts ? billedAmt : months.map(m=>m.billed||0);
+        let fmt = useAmounts ? (v)=> '₹'+Number(v).toLocaleString('en-IN') : (v)=> String(v);
         _bkCharts.billingTrend = new Chart(bct.getContext('2d'), {
             type:'bar',
             data:{ labels, datasets:[
-                { label:'Booking Amount', data:bookingsAmt, backgroundColor:'#7C3AED', borderRadius:4 },
-                { label:'Billed Amount', data:billedAmt, backgroundColor:'#10B981', borderRadius:4 }
+                { label: useAmounts ? 'Booking Amount' : 'Bookings', data:bookingsData, backgroundColor:'#7C3AED', borderRadius:4 },
+                { label: useAmounts ? 'Billed Amount' : 'Billed', data:billedData, backgroundColor:'#10B981', borderRadius:4 }
             ]},
-            options:{ responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false}, plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11}}}, tooltip:{ callbacks:{ label:(ctx)=> ctx.dataset.label+': ₹'+Number(ctx.parsed.y).toLocaleString('en-IN') } }}, scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.06)'},beginAtZero:true, ticks:{ callback:(v)=> '₹'+Number(v).toLocaleString('en-IN') }}} }
+            options:{ responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false}, plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11}}}, tooltip:{ callbacks:{ label:(ctx)=> ctx.dataset.label+': '+fmt(ctx.parsed.y) } }}, scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.06)'},beginAtZero:true, ticks:{ callback:(v)=> useAmounts ? '₹'+Number(v).toLocaleString('en-IN') : v }}} }
         });
     }
 
@@ -7323,11 +7327,13 @@ function bkRenderOverview(r) {
         }
     }
 
-    // 6. Daily Booking Trend - line chart for current month
+    // 6. Daily Booking Trend - line chart (now last data month, not current calendar month)
     let daily = r.dailyTrend || [];
     if (_bkCharts.dailyTrend) _bkCharts.dailyTrend.destroy();
     let dct = document.getElementById('bkDailyTrendChart');
     if (dct && daily.length) {
+        let titleEl = dct.closest('.bk-chart')?.querySelector('.bk-chart-title');
+        if (titleEl && daily[0]?.date) titleEl.textContent = 'Daily Booking Trend - ' + daily[0].date.slice(0,7);
         let labels = daily.map(d=>d.label||d.date?.slice(-2));
         let counts = daily.map(d=>d.count||0);
         _bkCharts.dailyTrend = new Chart(dct.getContext('2d'), {

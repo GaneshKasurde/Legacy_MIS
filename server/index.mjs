@@ -5580,11 +5580,14 @@ app.get('/api/booking-analysis', async (req, res) => {
         const recentAvg = recent3.length ? recent3.reduce((s, v) => s + v, 0) / recent3.length : 0;
         const earlierAvg = earlier3.length ? earlier3.reduce((s, v) => s + v, 0) / earlier3.length : recentAvg;
         const trendDirection = recentAvg > earlierAvg * 1.1 ? 'up' : recentAvg < earlierAvg * 0.9 ? 'down' : 'stable';
+        // Daily trend: use last month with data (not necessarily current calendar month) so it always shows activity
+        const lastDataMonth = sortedMonths.length ? sortedMonths[sortedMonths.length-1] : currentMonth;
         const dailyMap = {};
-        parsed.forEach(r=>{ const d=parseBookingDate(r.BookingDate); if(!d) return; const ym=d.toISOString().slice(0,7); if(ym!==currentMonth) return; const key=d.toISOString().slice(0,10); dailyMap[key]=(dailyMap[key]||0)+1; });
-        const daysInMonth = new Date(today.getFullYear(), today.getMonth()+1, 0).getDate();
+        parsed.forEach(r=>{ const d=parseBookingDate(r.BookingDate); if(!d) return; const ym=d.toISOString().slice(0,7); if(ym!==lastDataMonth) return; const key=d.toISOString().slice(0,10); dailyMap[key]=(dailyMap[key]||0)+1; });
+        const [y,m]=lastDataMonth.split('-').map(Number);
+        const daysInMonth = new Date(y, m, 0).getDate();
         const dailyTrend = [];
-        for(let dd=1; dd<=daysInMonth; dd++){ const key=currentMonth+'-'+String(dd).padStart(2,'0'); dailyTrend.push({date:key, label:String(dd), count: dailyMap[key]||0}); }
+        for(let dd=1; dd<=daysInMonth; dd++){ const key=lastDataMonth+'-'+String(dd).padStart(2,'0'); dailyTrend.push({date:key, label:String(dd), count: dailyMap[key]||0}); }
 
         // Model analysis
         const familyMap = {}, modelMap = {};
