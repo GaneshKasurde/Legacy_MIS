@@ -8327,21 +8327,25 @@ function makeExcel(data, sheetName) {
         }
         ws['!cols'] = cols;
     }
-    // Borders + header highlight
+    // Borders + header highlight + total row bold
     if (data.length) {
         let r = XLSX.utils.decode_range(ws['!ref']);
         let thin = { style: "thin", color: { rgb: "B0B0B0" } };
         let border = { top: thin, bottom: thin, left: thin, right: thin };
         for (let R = r.s.r; R <= r.e.r; ++R) {
+            let isHeader = R === 0;
+            let isTotal = R === r.e.r && r.e.r > 0;
             for (let C = r.s.c; C <= r.e.c; ++C) {
                 let addr = XLSX.utils.encode_cell({ r: R, c: C });
                 if (!ws[addr]) ws[addr] = { v: "", t: "s" };
                 if (!ws[addr].s) ws[addr].s = {};
                 ws[addr].s.border = border;
-                if (R === 0) {
+                if (isHeader) {
                     ws[addr].s.fill = { fgColor: { rgb: "4F46E5" } };
                     ws[addr].s.font = { bold: true, color: { rgb: "FFFFFF" } };
                     ws[addr].s.alignment = { horizontal: "center", vertical: "center" };
+                } else if (isTotal) {
+                    ws[addr].s.font = { bold: true };
                 }
             }
         }
@@ -8356,16 +8360,52 @@ function addSheetToWb(wb, name, data) {
 }
 function getExportPeriod(page) {
     try {
-        let label = "";
-        if (page === 'dashboard') label = document.getElementById('dashPeriodLabel')?.textContent?.trim() || "";
-        else if (page === 'items') label = document.getElementById('itemPeriodLabel')?.textContent?.trim() || "";
-        else if (page === 'sales') label = document.getElementById('salesPeriodLabel')?.textContent?.trim() || "";
-        else if (page === 'expenses') label = document.getElementById('expPeriodLabel')?.textContent?.trim() || "";
-        else if (page === 'income-statement') label = document.getElementById('plPeriodLabel')?.textContent?.trim() || "";
-        else if (page === 'budget') label = (typeof _bdFY !== 'undefined' ? _bdFY : "") || "";
-        else if (page === 'stock-upload') label = "";
-        if (!label || label === "All Time" || label === "All Months") return "All Time";
-        return label;
+        let fmtYM = (v) => {
+            let p = String(v).split('-');
+            if (p.length !== 2) return String(v);
+            let d = new Date(+p[0], +p[1]-1);
+            if (isNaN(d)) return String(v);
+            return d.toLocaleString('default',{month:'short'}) + ' ' + p[0];
+        };
+        if (page === 'dashboard') {
+            let vals = (typeof getMSValues === 'function' ? getMSValues('dashPeriod') : []);
+            if (!vals.length) return "All Time";
+            vals = [...vals].sort();
+            if (vals.length === 1) return fmtYM(vals[0]);
+            return fmtYM(vals[0]) + " - " + fmtYM(vals[vals.length-1]);
+        } else if (page === 'items') {
+            let vals = (typeof getMSValues === 'function' ? getMSValues('itemPeriod') : []);
+            if (!vals.length) return "All Time";
+            vals = [...vals].sort();
+            if (vals.length === 1) return fmtYM(vals[0]);
+            return fmtYM(vals[0]) + " - " + fmtYM(vals[vals.length-1]);
+        } else if (page === 'sales') {
+            let vals = (typeof getMSValues === 'function' ? getMSValues('salesPeriod') : []);
+            if (!vals.length) return "All Time";
+            vals = [...vals].sort();
+            if (vals.length === 1) return fmtYM(vals[0]);
+            return fmtYM(vals[0]) + " - " + fmtYM(vals[vals.length-1]);
+        } else if (page === 'expenses') {
+            let vals = (typeof getMSValues === 'function' ? getMSValues('expPeriod') : []);
+            if (!vals.length) return "All Time";
+            vals = [...vals].sort();
+            if (vals.length === 1) return fmtYM(vals[0]);
+            return fmtYM(vals[0]) + " - " + fmtYM(vals[vals.length-1]);
+        } else if (page === 'income-statement') {
+            let vals = (typeof getMSValues === 'function' ? getMSValues('plPeriod') : []);
+            if (!vals.length || vals.includes("")) return "All Time";
+            let nums = vals.map(v=>+v).filter(n=>!isNaN(n)).sort((a,b)=>a-b);
+            if (!nums.length) return "All Time";
+            let labs = (typeof _plLabels !== 'undefined' ? _plLabels : []);
+            let start = labs[nums[0]] || "";
+            let end = labs[nums[nums.length-1]] || "";
+            if (!start) return "All Time";
+            if (nums.length === 1) return start;
+            return start + " - " + end;
+        } else if (page === 'budget') {
+            return (typeof _bdFY !== 'undefined' ? _bdFY : "") || "All Time";
+        } else if (page === 'stock-upload') return "All Time";
+        return "All Time";
     } catch { return "All Time"; }
 }
 function getExportFileName(page, period) {
@@ -8404,13 +8444,14 @@ function makeExcelWithMeta(data, period) {
             let addr = XLSX.utils.encode_cell({ r: R, c: C });
             if (!ws[addr]) ws[addr] = { v: "", t: "s" };
             if (!ws[addr].s) ws[addr].s = {};
+            let isTotal = R === range.e.r && R > 3;
             if (R === 0) {
-                ws[addr].s.font = { bold: true, sz: 14, color: { rgb: "1E293B" } };
+                ws[addr].s.font = { bold: true, sz: 14, color: { rgb: "30508B" } };
                 ws[addr].s.alignment = { horizontal: "center", vertical: "center" };
                 ws[addr].s.fill = { fgColor: { rgb: "E0E7FF" } };
                 ws[addr].s.border = border;
             } else if (R === 1) {
-                ws[addr].s.font = { italic: true, sz: 10, color: { rgb: "475569" } };
+                ws[addr].s.font = { italic: true, sz: 10, color: { rgb: "30508B" } };
                 ws[addr].s.alignment = { horizontal: "center", vertical: "center" };
                 ws[addr].s.border = border;
             } else if (R === 3) { // header row (row 3 after meta+empty)
@@ -8418,6 +8459,9 @@ function makeExcelWithMeta(data, period) {
                 ws[addr].s.font = { bold: true, color: { rgb: "FFFFFF" } };
                 ws[addr].s.alignment = { horizontal: "center", vertical: "center", wrapText: true };
                 ws[addr].s.border = border;
+            } else if (isTotal) {
+                ws[addr].s.border = border;
+                ws[addr].s.font = { bold: true };
             } else if (R > 3) {
                 ws[addr].s.border = border;
             } else if (R === 2) {
