@@ -2181,17 +2181,6 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
                     <div id="plSlideTypeList" style="max-height:220px;overflow:auto"></div>
                   </div>
                 </div>
-                <div class="pl-slide-colfilter">
-                  <button class="pl-slide-colbtn" onclick="plSlideToggleColMenu(event)">Columns &#9660;</button>
-                  <div class="pl-slide-colmenu" id="plSlideColMenu">
-                    <label><input type="checkbox" data-col="date" checked onchange="plSlideApplyCols()"> Date</label>
-                    <label><input type="checkbox" data-col="vchno" checked onchange="plSlideApplyCols()"> Vch No</label>
-                    <label><input type="checkbox" data-col="vchtype" checked onchange="plSlideApplyCols()"> Vch Type</label>
-                    <label><input type="checkbox" data-col="party" checked onchange="plSlideApplyCols()"> Ledger / Party</label>
-                    <label><input type="checkbox" data-col="debit" checked onchange="plSlideApplyCols()"> Debit</label>
-                    <label><input type="checkbox" data-col="credit" checked onchange="plSlideApplyCols()"> Credit</label>
-                  </div>
-                </div>
               </div>
               <div class="pl-slide-scroll" style="overflow:auto;max-height:70vh">
                 <table class="pl-table" id="plSlideTable" style="margin:0">
@@ -6763,7 +6752,6 @@ function openPlGroupSlide(group) {
             renderPlSlideRows();
             let searchEl = document.getElementById('plSlideSearch');
             if (searchEl) searchEl.value = '';
-            plSlideApplyCols();
         })
         .catch(e => { loader.style.display = 'none'; empty.textContent = 'Error: ' + e.message; empty.style.display = 'block'; });
 }
@@ -6804,7 +6792,6 @@ function renderPlSlideRows() {
     }).join('');
     html += '<tr data-total style="font-weight:700;border-top:2px solid var(--border)"><td data-c="date" colspan="4">Total (' + filtered.length + ' entries)</td><td data-c="debit" class="r">' + plFmt(totalDr) + '</td><td data-c="credit" class="r">' + plFmt(totalCr) + '</td></tr>';
     body.innerHTML = html;
-    plSlideApplyCols();
 }
 function plSlideFilter() { renderPlSlideRows(); }
 function populatePlSlideTypes() {
@@ -6836,26 +6823,8 @@ function plSlideToggleTypeMenu(e) {
     e.stopPropagation();
     document.getElementById('plSlideTypeMenu').classList.toggle('open');
 }
-function plSlideToggleColMenu(e) {
-    e.stopPropagation();
-    document.getElementById('plSlideColMenu').classList.toggle('open');
-}
-function plSlideApplyCols() {
-    let menu = document.getElementById('plSlideColMenu');
-    if (!menu) return;
-    let checks = menu.querySelectorAll('input[data-col]');
-    checks.forEach(cb => {
-        let col = cb.dataset.col;
-        let on = cb.checked;
-        document.querySelectorAll('#plSlideTable th[data-th="' + col + '"], #plSlideBody td[data-c="' + col + '"]').forEach(el => {
-            el.style.display = on ? '' : 'none';
-        });
-    });
-}
 document.addEventListener('click', function (e) {
     if (e.target.closest && !e.target.closest('.pl-slide-colfilter')) {
-        let m = document.getElementById('plSlideColMenu');
-        if (m) m.classList.remove('open');
         let tm = document.getElementById('plSlideTypeMenu');
         if (tm) tm.classList.remove('open');
     }
