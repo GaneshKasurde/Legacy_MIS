@@ -716,6 +716,31 @@ td.neg { color:var(--error); }
 .pl-slide-typeactions a{font-size:12px;font-weight:600;color:#7E57C2;cursor:pointer;text-decoration:none}
 .pl-slide-typeactions a:hover{text-decoration:underline}
 .pl-slide-typemenu{min-width:220px}
+.tax-wrap{font-size:12px;color:#111;line-height:1.45;background:#fff}
+.tax-title{text-align:center;font-weight:800;font-size:15px;padding:6px;border:1px solid #111;border-bottom:none}
+.tax-inv{width:100%;border-collapse:collapse;table-layout:fixed}
+.tax-inv td{border:1px solid #111;padding:5px 7px;vertical-align:top;font-size:11.5px}
+.tax-inv td.tax-company{width:52%;font-size:12px}
+.tax-inv td.tax-lbl{font-size:11px}
+.tax-goods{width:100%;border-collapse:collapse;margin-top:-1px}
+.tax-goods th,.tax-goods td{border:1px solid #111;padding:5px 6px;font-size:11.5px;vertical-align:top}
+.tax-goods thead th{background:#f1f1f1;font-size:11px}
+.tax-goods .c{text-align:center}
+.tax-goods .r{text-align:right}
+.tax-goods tr.tax-total td{font-weight:800;background:#f7f7f7}
+.tax-words{border:1px solid #111;border-top:none;padding:5px 7px;font-size:11.5px;position:relative}
+.tax-words .tax-eoe{position:absolute;right:8px;top:5px;font-size:11px}
+.tax-hsn{width:100%;border-collapse:collapse;margin-top:-1px}
+.tax-hsn th,.tax-hsn td{border:1px solid #111;padding:4px 6px;font-size:11px}
+.tax-hsn thead th{background:#f1f1f1}
+.tax-hsn .c{text-align:center}
+.tax-hsn .r{text-align:right}
+.tax-hsn tr.tax-total td{font-weight:800;background:#f7f7f7}
+.tax-foot{width:100%;border-collapse:collapse;margin-top:-1px}
+.tax-foot td{border:1px solid #111;padding:6px 8px;font-size:11.5px;vertical-align:top}
+.tax-foot td.r{text-align:right}
+.tax-juris{text-align:center;font-size:11px;padding:6px 0 2px}
+[data-theme="dark"] .tax-wrap{background:#fff;color:#111}
 .pl-slide-scroll .pl-table thead th{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,#7E57C2,#5B3FA0);color:#fff;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.03em;border-color:#5B3FA0;box-shadow:0 2px 6px rgba(0,0,0,.12)}
 [data-theme="dark"] .pl-slide-scroll .pl-table thead th{background:linear-gradient(135deg,#7E57C2,#5B3FA0);color:#fff}
 [data-theme="dark"] .pl-slide-search{background:var(--card);color:var(--text)}
@@ -6834,17 +6859,61 @@ function closePlGroupSlide() {
     document.getElementById('plSlideOverlay').classList.add('hidden');
     document.body.style.overflow = '';
 }
+function plNumWords(n) {
+    n = Math.round(Math.abs(Number(n) || 0));
+    if (n === 0) return 'Zero';
+    const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    function two(d) { return d < 20 ? ones[d] : (tens[Math.floor(d / 10)] + (d % 10 ? ' ' + ones[d % 10] : '')); }
+    function three(d) { let h = Math.floor(d / 100), r = d % 100; return (h ? ones[h] + ' Hundred' + (r ? ' ' : '') : '') + (r ? two(r) : ''); }
+    let out = [];
+    let cr = Math.floor(n / 10000000); n %= 10000000;
+    let lk = Math.floor(n / 100000); n %= 100000;
+    let th = Math.floor(n / 1000); n %= 1000;
+    let hd = n;
+    if (cr) out.push(three(cr) + ' Crore');
+    if (lk) out.push(two(lk) + ' Lakh');
+    if (th) out.push(two(th) + ' Thousand');
+    if (hd) out.push(three(hd));
+    return out.join(' ');
+}
+function plAmtWords(v) {
+    let neg = Number(v) < 0;
+    let abs = Math.abs(Number(v) || 0);
+    let ip = Math.floor(abs);
+    let paise = Math.round((abs - ip) * 100);
+    let s = 'INR ' + plNumWords(ip);
+    if (paise > 0) s += ' and ' + plNumWords(paise) + ' paise';
+    s += ' Only';
+    return (neg ? 'Minus ' : '') + s;
+}
+function plFmtPlain(v) {
+    if (v === null || v === undefined || v === '') return '';
+    let n = Number(v);
+    if (isNaN(n)) return String(v);
+    return Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function plFmtDate(d) {
+    if (!d) return '';
+    let dt = new Date(d);
+    if (isNaN(dt)) return String(d);
+    let dd = String(dt.getDate()).padStart(2, '0');
+    let mm = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dt.getMonth()];
+    return dd + '-' + mm + '-' + String(dt.getFullYear()).slice(2);
+}
 function openPlVoucherDetail(guid) {
     if (!guid) return;
     let overlay = document.createElement('div');
     overlay.className = 'pl-slide-overlay';
     overlay.style.zIndex = '1100';
-    overlay.onclick = function() { overlay.remove(); };
+    overlay.onclick = function() { overlay.remove(); let p = document.getElementById('plVchPanel'); if (p) p.remove(); };
     let panel = document.createElement('div');
     panel.className = 'pl-slide';
+    panel.id = 'plVchPanel';
     panel.style.zIndex = '1101';
-    panel.style.width = '640px';
-    panel.innerHTML = '<div class="pl-slide-header"><div><h3 style="margin:0;font-size:15px;font-weight:700">Voucher Detail</h3><p id="plVchDetailSub" style="margin:2px 0 0 0;font-size:12px;color:var(--text2)">Loading...</p></div><button class="pl-slide-close" onclick="this.closest(\'.pl-slide\').previousElementSibling.remove();this.closest(\'.pl-slide\').remove();">✕</button></div><div class="pl-slide-body" id="plVchDetailBody"><div style="padding:20px;text-align:center;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:8px">Loading voucher...</div></div></div>';
+    panel.style.width = '880px';
+    panel.style.maxWidth = '96vw';
+    panel.innerHTML = '<div class="pl-slide-header"><div><h3 style="margin:0;font-size:15px;font-weight:700">Tax Invoice</h3><p id="plVchDetailSub" style="margin:2px 0 0 0;font-size:12px;color:var(--text2)">Loading...</p></div><button class="pl-slide-close" onclick="document.getElementById(\'plVchPanel\').remove();document.querySelectorAll(\'.pl-slide-overlay\').forEach(o=>{if(o.style.zIndex===\'1100\')o.remove()});">✕</button></div><div class="pl-slide-body" id="plVchDetailBody"><div style="padding:20px;text-align:center;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:8px">Loading voucher...</div></div></div>';
     document.body.appendChild(overlay);
     document.body.appendChild(panel);
     requestAnimationFrame(() => { overlay.classList.remove('hidden'); panel.classList.remove('hidden'); });
@@ -6853,37 +6922,117 @@ function openPlVoucherDetail(guid) {
         .then(d => {
             let body = document.getElementById('plVchDetailBody');
             if (!body) return;
-            let html = '';
-            if (d.accounting && d.accounting.length) {
-                html += '<h4 style="margin:0 0 8px;font-size:13px;color:var(--text2)">Accounting Details</h4>';
-                html += '<table class="pl-table" style="margin:0 0 16px"><thead><tr><th>Ledger</th><th class="r">Amount</th><th class="r">CGST</th><th class="r">SGST</th><th class="r">IGST</th></tr></thead><tbody>';
-                d.accounting.forEach(a => {
-                    let amt = Number(a.amount) || 0;
-                    html += '<tr><td>' + esc(a.ledger) + '</td><td class="r">' + plFmt(amt) + '</td><td class="r">' + plFmt(a.cgst_amount) + '</td><td class="r">' + plFmt(a.sgst_amount) + '</td><td class="r">' + plFmt(a.igst_amount) + '</td></tr>';
-                });
-                html += '</tbody></table>';
-            }
-            if (d.inventory && d.inventory.length) {
-                html += '<h4 style="margin:0 0 8px;font-size:13px;color:var(--text2)">Inventory Details</h4>';
-                html += '<table class="pl-table" style="margin:0 0 16px"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>';
-                d.inventory.forEach(i => {
-                    html += '<tr><td>' + esc(i.item) + '</td><td class="r">' + (i.quantity || '') + '</td><td class="r">' + plFmt(i.rate) + '</td><td class="r">' + plFmt(i.amount) + '</td></tr>';
-                });
-                html += '</tbody></table>';
-            }
-            if (d.bills && d.bills.length) {
-                html += '<h4 style="margin:0 0 8px;font-size:13px;color:var(--text2)">Bill Details</h4>';
-                html += '<table class="pl-table" style="margin:0"><thead><tr><th>Bill Name</th><th>Type</th><th class="r">Amount</th></tr></thead><tbody>';
-                d.bills.forEach(b => {
-                    html += '<tr><td>' + esc(b.name) + '</td><td>' + esc(b.billtype) + '</td><td class="r">' + plFmt(b.amount) + '</td></tr>';
-                });
-                html += '</tbody></table>';
-            }
-            if (!html) html = '<div style="padding:20px;text-align:center;color:var(--text2)">No details found for this voucher.</div>';
-            body.innerHTML = html;
-            document.getElementById('plVchDetailSub').textContent = 'Voucher: ' + guid;
+            body.innerHTML = renderTaxInvoice(d, guid);
+            let v = d.voucher || {};
+            let sub = document.getElementById('plVchDetailSub');
+            if (sub) sub.textContent = (v.voucher_number || '') + (v.date ? '  |  ' + plFmtDate(v.date) : '') + (v.party_name ? '  |  ' + v.party_name : '');
         })
         .catch(e => { let b = document.getElementById('plVchDetailBody'); if (b) b.innerHTML = '<div style="padding:20px;text-align:center;color:var(--error)">Error: ' + e.message + '</div>'; });
+}
+function renderTaxInvoice(d, guid) {
+    let v = d.voucher || {};
+    let party = d.party || {};
+    let inv = (d.inventory || []).filter(x => x.item);
+    let acc = d.accounting || [];
+    let vNo = v.voucher_number || '';
+    let vDate = plFmtDate(v.date);
+    let vType = v.voucher_type || 'Tax Invoice';
+    let buyer = v.party_name || '';
+    let buyerState = party.mailing_state || v.place_of_supply || 'Maharashtra';
+    let isSales = /sales/i.test(vType) || inv.length > 0;
+    let title = isSales ? 'Tax Invoice' : esc(vType);
+    let items = inv.map((x, i) => {
+        let qty = Math.abs(Number(x.quantity) || 0);
+        let rate = Math.abs(Number(x.rate) || 0);
+        let amt = Math.abs(Number(x.amount) || 0);
+        if (!amt && qty && rate) amt = qty * rate;
+        if (!rate && qty && amt) rate = amt / qty;
+        return { name: x.item, hsn: x.gst_hsn_code || '', qty: qty, rate: rate, per: (x.uom || 'Nos'), amt: amt, batch: x.tracking_number || '', gstRate: Number(x.gst_rate) || 0 };
+    });
+    let taxable = items.reduce((s, x) => s + x.amt, 0);
+    let cgst = 0, sgst = 0, igst = 0;
+    acc.forEach(a => {
+        let L = String(a.ledger || '');
+        let amt = Math.abs(Number(a.amount) || 0);
+        if (/output\s*cgst|input\s*cgst|cgst/i.test(L) && !/sgst|igst/i.test(L)) cgst += amt;
+        else if (/output\s*sgst|input\s*sgst|sgst/i.test(L) && !/cgst|igst/i.test(L)) sgst += amt;
+        else if (/igst/i.test(L)) igst += amt;
+    });
+    if (!cgst && !sgst && !igst) {
+        inv.forEach(x => { cgst += Math.abs(Number(x.cgst_amount) || 0); sgst += Math.abs(Number(x.sgst_amount) || 0); igst += Math.abs(Number(x.igst_amount) || 0); });
+    }
+    let grand = taxable + cgst + sgst + igst;
+    if (!grand) {
+        let partyLine = acc.find(a => !/cgst|sgst|igst|sales|purchase|income|expense/i.test(String(a.ledger || '')));
+        if (partyLine) grand = Math.abs(Number(partyLine.amount) || 0);
+    }
+    grand = Math.round(grand);
+    let totalQty = items.reduce((s, x) => s + x.qty, 0);
+    let halfRate = (cgst && taxable) ? (cgst / taxable * 100) : (items[0] && items[0].gstRate ? items[0].gstRate / 2 : 9);
+    halfRate = Math.round(halfRate * 100) / 100;
+    let hsnMap = {};
+    items.forEach(x => { let h = x.hsn || ''; if (!hsnMap[h]) hsnMap[h] = 0; hsnMap[h] += x.amt; });
+    let hsnKeys = Object.keys(hsnMap);
+    let hsnRows = hsnKeys.map(h => {
+        let tv = hsnMap[h];
+        let c = taxable ? cgst * tv / taxable : 0;
+        let s2 = taxable ? sgst * tv / taxable : 0;
+        let tot = c + s2 + (taxable ? igst * tv / taxable : 0);
+        return { hsn: h, tv: tv, c: c, s: s2, tot: tot };
+    });
+    let totTax = cgst + sgst + igst;
+    function goodsRows() {
+        if (!items.length) {
+            return acc.map((a, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(a.ledger) + '</td><td class="c"></td><td class="r"></td><td class="r"></td><td class="c"></td><td class="r">' + plFmtPlain(a.amount) + '</td></tr>').join('');
+        }
+        return items.map((x, i) =>
+            '<tr><td class="c">' + (i + 1) + '</td>' +
+            '<td><b>' + esc(x.name) + '</b>' + (x.batch ? '<br><span style="font-size:11px">Batch : ' + esc(x.batch) + '</span>' : '') + '</td>' +
+            '<td class="c">' + esc(x.hsn) + '</td>' +
+            '<td class="c"><b>' + (x.qty ? x.qty + ' ' + esc(x.per) : '') + '</b>' + (x.qty ? '<br><span style="font-size:11px">' + x.qty + ' ' + esc(x.per) + '</span>' : '') + '</td>' +
+            '<td class="r">' + plFmtPlain(x.rate) + '</td>' +
+            '<td class="c">' + esc(x.per) + '</td>' +
+            '<td class="r"><b>' + plFmtPlain(x.amt) + '</b></td></tr>'
+        ).join('');
+    }
+    let h = '';
+    h += '<div class="tax-wrap">';
+    h += '<div class="tax-title">' + title + '</div>';
+    h += '<table class="tax-inv"><tbody>';
+    h += '<tr>' +
+        '<td class="tax-company" rowspan="2"><b>LEGACY AUTOMOTIVE</b><br>Shop No 11/12/13, S No 592/2, CTS-3293, 99 AVENUE MUNJERI,<br>Nr.Lulla Nagar Chowk, Next to Manikchand Nagar, Pune<br>GSTIN/UIN: 27AAMFL5243Q1ZL<br>State Name : Maharashtra, Code : 27<br>E-Mail : accounts@legacyauto.in</td>' +
+        '<td class="tax-lbl">Invoice No.<br><b>' + esc(vNo) + '</b></td>' +
+        '<td class="tax-lbl">Dated<br><b>' + esc(vDate) + '</b></td></tr>';
+    h += '<tr><td class="tax-lbl">Delivery Note<br>&nbsp;</td><td class="tax-lbl">Mode/Terms of Payment<br>&nbsp;</td></tr>';
+    h += '<tr><td class="tax-lbl">Reference No. &amp; Date.<br><b>' + esc(v.reference_number || '') + '</b>' + (v.reference_date ? '<br>' + esc(plFmtDate(v.reference_date)) : '') + '</td>' +
+        '<td class="tax-lbl" colspan="2">Other References<br>&nbsp;</td></tr>';
+    h += '<tr><td class="tax-lbl">Consignee (Ship to)<br><b>' + esc(buyer) + '</b><br><br>State Name &nbsp;&nbsp;&nbsp;: ' + esc(buyerState) + ', Code : 27</td>' +
+        '<td class="tax-lbl">Buyer\'s Order No.<br>&nbsp;</td><td class="tax-lbl">Dated<br>&nbsp;</td></tr>';
+    h += '<tr><td class="tax-lbl">Dispatch Doc No.<br>&nbsp;</td><td class="tax-lbl" colspan="2">Delivery Note Date<br>&nbsp;</td></tr>';
+    h += '<tr><td class="tax-lbl">Dispatched through<br>&nbsp;</td><td class="tax-lbl" colspan="2">Destination<br>&nbsp;</td></tr>';
+    h += '<tr><td class="tax-lbl">Buyer (Bill to)<br><b>' + esc(buyer) + '</b><br><br>State Name &nbsp;&nbsp;&nbsp;: ' + esc(buyerState) + ', Code : 27</td>' +
+        '<td class="tax-lbl" colspan="2">Terms of Delivery<br>&nbsp;</td></tr>';
+    h += '</tbody></table>';
+    h += '<table class="tax-goods"><thead><tr><th style="width:28px">Sl<br>No.</th><th>Description of Goods</th><th style="width:70px">HSN/SAC</th><th style="width:64px">Quantity</th><th style="width:80px">Rate</th><th style="width:36px">per</th><th style="width:92px">Amount</th></tr></thead><tbody>';
+    h += goodsRows();
+    if (cgst) h += '<tr><td></td><td class="r"><b><i>Output CGST ' + halfRate + '%</i></b></td><td></td><td></td><td class="r">' + halfRate + ' %</td><td></td><td class="r"><b>' + plFmtPlain(cgst) + '</b></td></tr>';
+    if (sgst) h += '<tr><td></td><td class="r"><b><i>Output SGST ' + halfRate + '%</i></b></td><td></td><td></td><td class="r">' + halfRate + ' %</td><td></td><td class="r"><b>' + plFmtPlain(sgst) + '</b></td></tr>';
+    if (igst) h += '<tr><td></td><td class="r"><b><i>Output IGST ' + (halfRate * 2) + '%</i></b></td><td></td><td></td><td class="r">' + (halfRate * 2) + ' %</td><td></td><td class="r"><b>' + plFmtPlain(igst) + '</b></td></tr>';
+    h += '<tr class="tax-total"><td></td><td class="r">Total</td><td></td><td class="c"><b>' + (totalQty ? totalQty + ' Nos' : '') + '</b></td><td></td><td></td><td class="r"><b>\u20B9 ' + plFmtPlain(grand) + '</b></td></tr>';
+    h += '</tbody></table>';
+    h += '<div class="tax-words">Amount Chargeable (in words)<br><b>' + esc(plAmtWords(grand)) + '</b><span class="tax-eoe">E. &amp; O.E</span></div>';
+    h += '<table class="tax-hsn"><thead><tr><th rowspan="2">HSN/SAC</th><th rowspan="2">Taxable<br>Value</th><th colspan="2">CGST</th><th colspan="2">SGST/UTGST</th><th rowspan="2">Total<br>Tax Amount</th></tr><tr><th>Rate</th><th>Amount</th><th>Rate</th><th>Amount</th></tr></thead><tbody>';
+    hsnRows.forEach(r => {
+        h += '<tr><td class="c">' + esc(r.hsn) + '</td><td class="r">' + plFmtPlain(r.tv) + '</td><td class="c">' + halfRate + '%</td><td class="r">' + plFmtPlain(r.c) + '</td><td class="c">' + halfRate + '%</td><td class="r">' + plFmtPlain(r.s) + '</td><td class="r">' + plFmtPlain(r.tot) + '</td></tr>';
+    });
+    h += '<tr class="tax-total"><td class="r">Total</td><td class="r"><b>' + plFmtPlain(taxable) + '</b></td><td></td><td class="r"><b>' + plFmtPlain(cgst) + '</b></td><td></td><td class="r"><b>' + plFmtPlain(sgst) + '</b></td><td class="r"><b>' + plFmtPlain(totTax) + '</b></td></tr>';
+    h += '</tbody></table>';
+    h += '<div class="tax-words">Tax Amount (in words) : <b>' + esc(plAmtWords(totTax)) + '</b></div>';
+    h += '<table class="tax-foot"><tbody><tr><td>Company\'s PAN &nbsp;&nbsp;&nbsp;: <b>AAMFL5243Q</b><br><u>Declaration</u><br>We declare that this invoice shows the actual price of the<br>goods described and that all particulars are true and<br>correct.</td><td class="r" style="vertical-align:bottom"><b>for LEGACY AUTOMOTIVE</b><br><br><br>Authorised Signatory</td></tr></tbody></table>';
+    h += '<div class="tax-juris">SUBJECT TO PUNE JURISDICTION<br>This is a Computer Generated Invoice</div>';
+    if (v.narration) h += '<div style="font-size:11px;color:var(--text2);margin-top:6px">Narration: ' + esc(v.narration) + '</div>';
+    h += '</div>';
+    return h;
 }
 function plFmt(v) {
     if (v === null || v === undefined) return '<span class="pl-neg">—</span>';

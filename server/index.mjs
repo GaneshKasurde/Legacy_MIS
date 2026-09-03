@@ -1861,10 +1861,17 @@ app.get('/api/voucher-detail', async (req, res) => {
     try {
         let guid = req.query.guid;
         if (!guid) return res.json({ accounting: [], inventory: [] });
+        let v = await query("SELECT guid, date, voucher_type, voucher_number, reference_number, reference_date, narration, party_name, place_of_supply FROM trn_voucher WHERE guid = " + quote(guid));
         let a = await query("SELECT ledger, amount, cgst_amount, sgst_amount, igst_amount FROM trn_accounting WHERE guid = " + quote(guid) + " ORDER BY ABS(amount) DESC");
-        let i = await query("SELECT item, quantity, rate, amount, cgst_amount, sgst_amount, igst_amount FROM trn_inventory WHERE guid = " + quote(guid) + " ORDER BY item");
+        let i = await query("SELECT i.item, i.quantity, i.rate, i.amount, i.tracking_number, i.godown, i.cgst_amount, i.sgst_amount, i.igst_amount, s.gst_hsn_code, s.gst_rate, s.uom FROM trn_inventory i LEFT JOIN mst_stock_item s ON s.name = i.item WHERE i.guid = " + quote(guid) + " ORDER BY i.item");
         let b = await query("SELECT ledger, name, amount, billtype FROM trn_bill WHERE guid = " + quote(guid));
-        res.json({ accounting: a.data, inventory: i.data, bills: b.data });
+        let party = null;
+        let vh = (v.data || [])[0] || null;
+        if (vh && vh.party_name) {
+            let pr = await query("SELECT name, mailing_address, mailing_state, mailing_country, mailing_pincode, gstn, email, mobile FROM mst_ledger WHERE name = " + quote(vh.party_name) + " LIMIT 1");
+            party = (pr.data || [])[0] || null;
+        }
+        res.json({ voucher: vh, accounting: a.data, inventory: i.data, bills: b.data, party });
     } catch (err) { console.error('Masters validation error:', err.stack); res.status(500).json({ error: err.message }); }
 });
 
