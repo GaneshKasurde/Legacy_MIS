@@ -3672,7 +3672,8 @@ function arapExpected(rows, isPayable) {
         e30 += x.age_b60 * 0.30;
         e60 += x.age_b60 * 0.40;
         e60 += x.age_b90 * 0.40;
-        e60 += x.age_b180 * 0.20;
+        e60 += x.age_b180 * 0.30;
+        e60 += x.age_180 * 0.10;
     });
     if (isPayable) { e7 = -e7; e15 = -e15; e30 = -e30; e60 = -e60; }
     return { e7: +e7.toFixed(2), e15: +e15.toFixed(2), e30: +e30.toFixed(2), e60: +e60.toFixed(2) };

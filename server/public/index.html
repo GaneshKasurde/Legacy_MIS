@@ -7340,7 +7340,8 @@ function switchArapSub(name, bucket) {
     });
     if (name === 'receivables') { if (_arapData) renderArapRecTable(bucket); }
     else if (name === 'payables') { if (_arapData) renderArapPayTable(bucket); }
-    else if (name === 'actions') { if (_arapData) renderArapActions(); }
+    else if (name === 'cashflow') { if (_arapData) renderArapFlow(_arapData); }
+    else if (name === 'actions') { if (_arapData) renderArapActions(_arapData); }
     if (name === 'overview' && _arapData && !_arapTrendChart) renderArapTrend();
 }
 
@@ -7378,7 +7379,7 @@ function loadArapOverview(force) {
             renderArapRecTable();
             renderArapPayTable();
             renderArapFlow(d);
-            renderArapActions();
+            renderArapActions(d);
             renderArapCounts(d);
         })
         .catch(e => { if (sub) sub.textContent = 'Error: ' + e.message; });
@@ -7589,6 +7590,7 @@ function renderArapFlow(d) {
 }
 
 function renderArapActions(d) {
+    if (!d) return;
     let fu = document.getElementById('arapFollowUps');
     if (fu) {
         let rows = d.followUps || [];
