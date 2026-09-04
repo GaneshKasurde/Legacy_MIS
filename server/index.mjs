@@ -3577,7 +3577,7 @@ app.get('/api/pl-group-details', async (req, res) => {
 // === AR/AP (Accounts Receivable / Payable) API ===
 const AR_GROUPS = 'Sundry Debtors,Sundry Creditors,Booking Debtors,Billing Debtors,Dealer Debtors,WORKSHOP DEBTORS,Workshop Creditors,Royal Enfield Creditors';
 const AR_DEBTOR = "'Sundry Debtors','Booking Debtors','Billing Debtors','Dealer Debtors','WORKSHOP DEBTORS','Billing Debtors'";
-const AP_CREDITOR = "'Sundry Creditors','Workshop Creditors','Royal Enfield Creditors'";
+const AP_CREDITOR = "'Sundry Creditors','Workshop Creditors','Royal Enfield Creditors','RE GMA/Spares Creditors'";
 const AR_IS_REC = "m.parent IN (" + AR_DEBTOR + ") OR m.parent LIKE '% Debtors'";
 
 app.get('/api/arap', async (req, res) => {
@@ -3587,8 +3587,8 @@ app.get('/api/arap', async (req, res) => {
         let qq = quote;
         let searchWhere = search ? " AND (a.ledger LIKE " + qq('%' + search + '%') + " OR m.mailing_state LIKE " + qq('%' + search + '%') + ")" : '';
         let where = side === 'AP'
-            ? " AND m.parent IN (" + AP_CREDITOR + ")"
-            : " AND (" + AR_IS_REC + ")";
+            ? " AND g.primary_group = 'Sundry Creditors'"
+            : " AND g.primary_group = 'Sundry Debtors'";
         let r = await query(
             "SELECT a.ledger, m.parent grp, m.is_deemedpositive, ROUND(SUM(a.amount),2) bal, COUNT(*) linecnt, " +
             "MAX(v.date) last_date, m.mailing_address addr, m.mailing_state state, m.mailing_pincode pincode, " +
@@ -3598,7 +3598,7 @@ app.get('/api/arap', async (req, res) => {
             "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>60 AND DATEDIFF(CURDATE(), v.date)<=90 THEN a.amount END),0) age_b60, " +
             "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>90 AND DATEDIFF(CURDATE(), v.date)<=120 THEN a.amount END),0) age_b90, " +
             "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>120 THEN a.amount END),0) age_90 " +
-            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger " +
+            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger JOIN mst_group g ON g.name=m.parent " +
             "WHERE 1=1 " + where + searchWhere + " GROUP BY a.ledger, m.parent, m.is_deemedpositive, m.mailing_address, m.mailing_state, m.mailing_pincode, m.email, m.mobile, m.gstn " +
             "HAVING ABS(bal) > 0.005 ORDER BY ABS(bal) DESC"
         );
@@ -3715,10 +3715,10 @@ app.get('/api/arap/overview', async (req, res) => {
         if (to) dateFilter += " AND v.date <= " + qq(to);
         let custFilter = customer ? " AND a.ledger LIKE " + qq('%' + customer + '%') : '';
         let suppFilter = supplier ? " AND a.ledger LIKE " + qq('%' + supplier + '%') : '';
-        let whereAR = " AND (" + AR_IS_REC + ")";
-        let whereAP = " AND m.parent IN (" + AP_CREDITOR + ")";
+        let whereAR = " AND g.primary_group = 'Sundry Debtors'";
+        let whereAP = " AND g.primary_group = 'Sundry Creditors'";
         let lineCols = "m.mailing_state state, m.mailing_address addr, COALESCE(m.email,'') email, COALESCE(m.mobile,'') mobile, COALESCE(m.gstn,'') gstn";
-        let lineSQL = (where) => "SELECT a.ledger, m.parent grp, " + lineCols + ", v.date, a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger WHERE 1=1 " + where + dateFilter;
+        let lineSQL = (where) => "SELECT a.ledger, m.parent grp, m.closing_balance cl_bal, " + lineCols + ", v.date, a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger JOIN mst_group g ON g.name=m.parent WHERE 1=1 " + where + dateFilter;
         let arLines = (await query(lineSQL(whereAR) + (customer ? " AND a.ledger LIKE " + qq('%' + customer + '%') : ''))).data || [];
         let apLines = (await query(lineSQL(whereAP) + (supplier ? " AND a.ledger LIKE " + qq('%' + supplier + '%') : ''))).data || [];
         let todayMs = Date.now();
@@ -3726,7 +3726,7 @@ app.get('/api/arap/overview', async (req, res) => {
             let isAR = side === 'AR';
             let map = {};
             lines.forEach(l => {
-                if (!map[l.ledger]) map[l.ledger] = { ledger: l.ledger, grp: l.grp, state: l.state, addr: l.addr, email: l.email, mobile: l.mobile, gstn: l.gstn, lines: [] };
+                if (!map[l.ledger]) map[l.ledger] = { ledger: l.ledger, grp: l.grp, cl_bal: +l.cl_bal, state: l.state, addr: l.addr, email: l.email, mobile: l.mobile, gstn: l.gstn, lines: [] };
                 map[l.ledger].lines.push({ date: l.date, amount: +l.amount });
             });
             let out = [];
@@ -3734,7 +3734,6 @@ app.get('/api/arap/overview', async (req, res) => {
                 let p = map[k];
                 let net = p.lines.reduce((s, l) => s + l.amount, 0);
                 let outstanding = isAR ? Math.max(0, -net) : Math.max(0, net);
-                let gross = v => { if (isAR) return v > 0 ? v : 0; return v > 0 ? v : 0; };
                 let totalIn = p.lines.filter(l => isAR ? l.amount < 0 : l.amount > 0).reduce((s, l) => s + Math.abs(l.amount), 0);
                 let totalOut = p.lines.filter(l => isAR ? l.amount > 0 : l.amount < 0).reduce((s, l) => s + Math.abs(l.amount), 0);
                 let lastDate = p.lines.length ? p.lines.map(l => l.date).sort((a, b) => new Date(b) - new Date(a))[0] : null;
@@ -3791,9 +3790,9 @@ app.get('/api/arap/overview', async (req, res) => {
 
         // Trend: last 6 months receivable vs payable (net monthly)
         let trendQ = "SELECT DATE_FORMAT(v.date,'%Y-%m') ym, " +
-            "SUM(CASE WHEN m.parent IN (" + AR_DEBTOR + ") OR m.parent LIKE '% Debtors' THEN a.amount ELSE 0 END) rec, " +
-            "SUM(CASE WHEN m.parent IN (" + AP_CREDITOR + ") THEN a.amount ELSE 0 END) pay " +
-            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger " +
+            "SUM(CASE WHEN g.primary_group = 'Sundry Debtors' THEN a.amount ELSE 0 END) rec, " +
+            "SUM(CASE WHEN g.primary_group = 'Sundry Creditors' THEN a.amount ELSE 0 END) pay " +
+            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger JOIN mst_group g ON g.name=m.parent " +
             "WHERE v.date >= DATE_SUB(CURDATE(), INTERVAL 7 MONTH) GROUP BY ym ORDER BY ym";
         let trendRows = await query(trendQ);
         let trend = (trendRows.data || []).map(x => ({ month: x.ym, receivable: fmt2(-Math.min(0, +x.rec)), payable: fmt2(Math.max(0, +x.pay)) }));
