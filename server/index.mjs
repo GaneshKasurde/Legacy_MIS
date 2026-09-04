@@ -3574,7 +3574,84 @@ app.get('/api/pl-group-details', async (req, res) => {
     } catch (e) { res.json({ error: e.message, rows: [] }); }
 });
 
-// === Direct Incomes Month-wise API ===
+// === AR/AP (Accounts Receivable / Payable) API ===
+const AR_GROUPS = 'Sundry Debtors,Sundry Creditors,Booking Debtors,Billing Debtors,Dealer Debtors,WORKSHOP DEBTORS,Workshop Creditors,Royal Enfield Creditors';
+const AR_DEBTOR = "'Sundry Debtors','Booking Debtors','Billing Debtors','Dealer Debtors','WORKSHOP DEBTORS','Billing Debtors'";
+const AP_CREDITOR = "'Sundry Creditors','Workshop Creditors','Royal Enfield Creditors'";
+const AR_IS_REC = "m.parent IN (" + AR_DEBTOR + ") OR m.parent LIKE '% Debtors'";
+
+app.get('/api/arap', async (req, res) => {
+    try {
+        let { side, search, from, to } = req.query;
+        side = (side || 'AR').toUpperCase();
+        let qq = quote;
+        let searchWhere = search ? " AND (a.ledger LIKE " + qq('%' + search + '%') + " OR m.mailing_state LIKE " + qq('%' + search + '%') + ")" : '';
+        let where = side === 'AP'
+            ? " AND m.parent IN (" + AP_CREDITOR + ")"
+            : " AND (" + AR_IS_REC + ")";
+        let r = await query(
+            "SELECT a.ledger, m.parent grp, m.is_deemedpositive, ROUND(SUM(a.amount),2) bal, COUNT(*) linecnt, " +
+            "MAX(v.date) last_date, m.mailing_address addr, m.mailing_state state, m.mailing_pincode pincode, " +
+            "m.email email, m.mobile mobile, COALESCE(m.gstn,'') gstn, " +
+            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)<=30 THEN a.amount END),0) age_c, " +
+            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>30 AND DATEDIFF(CURDATE(), v.date)<=60 THEN a.amount END),0) age_b30, " +
+            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>60 AND DATEDIFF(CURDATE(), v.date)<=90 THEN a.amount END),0) age_b60, " +
+            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>90 AND DATEDIFF(CURDATE(), v.date)<=120 THEN a.amount END),0) age_b90, " +
+            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>120 THEN a.amount END),0) age_90 " +
+            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger " +
+            "WHERE 1=1 " + where + searchWhere + " GROUP BY a.ledger, m.parent, m.is_deemedpositive, m.mailing_address, m.mailing_state, m.mailing_pincode, m.email, m.mobile, m.gstn " +
+            "HAVING ABS(bal) > 0.005 ORDER BY ABS(bal) DESC"
+        );
+        let rows = (r.data || []).map(x => ({
+            ledger: x.ledger, group: x.grp, is_receivable: side === 'AR',
+            balance: +x.bal, lines: +x.linecnt, last_date: x.last_date,
+            address: x.addr || '', state: x.state || '', pincode: x.pincode || '',
+            email: x.email || '', mobile: x.mobile || '', gstn: x.gstn,
+            aging: { current: +x.age_c, b30: +x.age_b30, b60: +x.age_b60, b90: +x.age_b90, over90: +x.age_90 }
+        }));
+        let total = rows.reduce((s, x) => s + x.balance, 0);
+        let positive = rows.filter(x => x.balance > 0);
+        let negative = rows.filter(x => x.balance < 0);
+        let receivable = side === 'AR' ? positive.reduce((s, x) => s + x.balance, 0) : negative.reduce((s, x) => s + (-x.balance), 0);
+        res.json({ side, rows, total: +total.toFixed(2), receivable: +receivable.toFixed(2), count: rows.length });
+    } catch (e) { console.error('arap err', e.stack); res.json({ error: e.message, rows: [], total: 0, receivable: 0, count: 0 }); }
+});
+
+app.get('/api/arap/party', async (req, res) => {
+    try {
+        let { ledger, side } = req.query;
+        if (!ledger) return res.json({ error: 'ledger required', lines: [] });
+        side = (side || 'AR').toUpperCase();
+        let qq = quote;
+        let r = await query(
+            "SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, " +
+            "a.amount, ROUND(a.amount,2) amt, a.ledger " +
+            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid " +
+            "WHERE a.ledger = " + qq(ledger) + " ORDER BY v.date, a.id"
+        );
+        let amtBal = 0;
+        let today = new Date().toISOString().slice(0, 10);
+        let aging = { current: 0, b30: 0, b60: 0, b90: 0, over90: 0 };
+        let lines = (r.data || []).map(x => {
+            amtBal += +x.amt;
+            let line = { guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, amount: +x.amt };
+            let amt = +x.amt;
+            if (amt > 0) {
+                let days = Math.max(0, Math.round((new Date(today) - new Date(x.date)) / 86400000));
+                if (days <= 30) aging.current += amt;
+                else if (days <= 60) aging.b30 += amt;
+                else if (days <= 90) aging.b60 += amt;
+                else if (days <= 120) aging.b90 += amt;
+                else aging.over90 += amt;
+            }
+            return line;
+        });
+        let lit = side === 'AR' ? { current: aging.current, b30: aging.b30, b60: aging.b60, b90: aging.b90, over90: aging.over90 }
+                     : { current: -aging.current, b30: -aging.b30, b60: -aging.b60, b90: -aging.b90, over90: -aging.over90 };
+        res.json({ ledger, side, lines, balance: +amtBal.toFixed(2), aging });
+    } catch (e) { console.error('arap party err', e.stack); res.json({ error: e.message, lines: [], balance: 0 }); }
+});
+
 app.get('/api/direct-income-monthwise', async (req, res) => {
     try {
         let { from, to } = req.query;

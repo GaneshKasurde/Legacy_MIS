@@ -1583,6 +1583,7 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       <a class="menu-item" data-page="sales" onclick="switchPage('sales')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M3 5a1 1 0 011-1h12a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V5z" opacity=".6"/><path d="M6 8h8M6 11h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/><circle cx="15" cy="15" r="3" fill="var(--warn)" opacity=".5"/></svg></span><span class="label">Sales</span></a>
       <a class="menu-item" data-page="expenses" onclick="switchPage('expenses')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M3 5a1 1 0 011-1h12a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V5z" opacity=".5"/><path d="M6 8h8M6 11h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg></span><span class="label">Expenses</span></a>
       <a class="menu-item" data-page="income-statement" onclick="switchPage('income-statement')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M2 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H3a1 1 0 01-1-1V5z" opacity=".5"/><path d="M3 10a1 1 0 011-1h3a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6z" opacity=".7"/><path d="M9 10a1 1 0 011-1h3a1 1 0 011 1v6a1 1 0 01-1 1h-3a1 1 0 01-1-1v-6z" opacity=".9"/><path d="M15 10a1 1 0 011-1h1a1 1 0 011 1v6a1 1 0 01-1 1h-1a1 1 0 01-1-1v-6z"/></svg></span><span class="label">P&L</span></a>
+      <a class="menu-item" data-page="arap" onclick="switchPage('arap')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M3 11a1 1 0 011-1h12a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1v-5z" opacity=".5"/><path d="M5 10V6a5 5 0 0110 0v4" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="10" cy="13" r="1" fill="currentColor"/></svg></span><span class="label">AR / AP</span></a>
 
       <a class="menu-item" data-page="workshop" onclick="switchPage('workshop')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M10 2a1 1 0 011 1v1h5a1 1 0 110 2h-1v10a2 2 0 01-2 2H7a2 2 0 01-2-2V6H4a1 1 0 110-2h5V3a1 1 0 011-1z" opacity=".7"/><path d="M7 9h2v5H7V9zm4 0h2v5h-2V9z" opacity=".5"/></svg></span><span class="label">Workshop</span></a>
       <a class="menu-item" data-page="booking" onclick="switchPage('booking')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M4 3a1 1 0 011-1h10a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V3z" opacity=".3"/><path d="M7 6h6M7 9h6M7 12h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg></span><span class="label">Booking</span></a>
@@ -2282,6 +2283,78 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       <div class="gal-lightbox-name" id="galLightboxName"></div>
     </div>
 
+    <!-- ═══ AR / AP PAGE ═══ -->
+    <div class="page-content hidden" id="page-arap">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px">
+        <h2 class="page-title" style="margin:0;font-size:20px">Accounts Receivable / Payable</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div style="position:relative">
+            <input id="arapSearch" type="text" placeholder="Search party..." style="padding:6px 10px;font-size:12px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);width:180px"
+              oninput="loadArap(true)">
+          </div>
+          <div class="export-dropdown-wrap">
+            <button class="btn-export" onclick="toggleExportDropdown(this)" title="Export">Export &#9662;</button>
+            <div class="export-dropdown-menu">
+              <button onclick="pageExport('arap','excel')">Excel</button>
+              <button onclick="pageExport('arap','pdf')">PDF</button>
+            </div>
+          </div>
+          <button class="btn-refresh" onclick="loadArap(false)" title="Refresh">&#8635;</button>
+        </div>
+      </div>
+      <p id="arapSubtitle" style="font-size:13px;color:var(--text2);margin:0 0 8px 0"></p>
+      <div style="display:flex;gap:4px;margin-bottom:12px;border-bottom:2px solid var(--border)">
+        <button class="tab-btn active" data-rtab="AR" onclick="switchArapTab('AR')">Receivables (AR)</button>
+        <button class="tab-btn" data-rtab="AP" onclick="switchArapTab('AP')">Payables (AP)</button>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="kpi-row" style="margin-bottom:16px">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Receivables</div>
+          <div class="kpi-value" id="arapKpiReceivable">—</div>
+          <div class="kpi-secondary" id="arapKpiReceivableSec"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Payables</div>
+          <div class="kpi-value" id="arapKpiPayable">—</div>
+          <div class="kpi-secondary" id="arapKpiPayableSec"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Parties With Balance</div>
+          <div class="kpi-value" id="arapKpiCount">—</div>
+          <div class="kpi-secondary" id="arapKpiCountSec"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Overdue (&gt;90 days)</div>
+          <div class="kpi-value" id="arapKpiOverdue">—</div>
+          <div class="kpi-secondary" id="arapKpiOverdueSec"></div>
+        </div>
+      </div>
+
+      <!-- Party Table -->
+      <div class="table-card table-scroll">
+        <table id="arapTable" style="font-size:12px">
+          <thead>
+            <tr>
+              <th style="text-align:left">Party</th>
+              <th style="text-align:left">Group</th>
+              <th class="r" style="text-align:right">Outstanding</th>
+              <th class="r" style="text-align:right">Lines</th>
+              <th class="r" style="text-align:right">Last Activity</th>
+              <th class="r" style="text-align:center">Current</th>
+              <th class="r" style="text-align:center">0-30</th>
+              <th class="r" style="text-align:center">31-60</th>
+              <th class="r" style="text-align:center">61-90</th>
+              <th class="r" style="text-align:center">&gt;90</th>
+              <th style="text-align:left">State / GSTIN</th>
+            </tr>
+          </thead>
+          <tbody id="arapTableBody"><tr><td style="text-align:center;padding:24px;color:var(--text2)">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- ═══ WORKSHOP PAGE ═══ -->
     <div class="page-content hidden" id="page-workshop">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:4px">
@@ -2931,7 +3004,7 @@ document.addEventListener('click', function(e) {
 });
 
 const PAGE_LABELS = {
-  step2:'Scan', step3:'Review', dashboard:'Dashboard', items:'Profitability', sales:'Sales', expenses:'Expenses', 'income-statement':'P&amp;L', workshop:'Workshop', booking:'Booking', mindmap:'Mindmap', security:'Security', settings:'Settings'
+  step2:'Scan', step3:'Review', dashboard:'Dashboard', items:'Profitability', sales:'Sales', expenses:'Expenses', 'income-statement':'P&amp;L', arap:'AR / AP', workshop:'Workshop', booking:'Booking', mindmap:'Mindmap', security:'Security', settings:'Settings'
 };
 
 function switchPage(page) {
@@ -2952,6 +3025,7 @@ function switchPage(page) {
   if (page === 'sales') { populateSalesMonths(); loadSalesPage(); }
   if (page === 'expenses') { populateExpMonths(); loadExpenses(); }
   if (page === 'income-statement') { loadPL(); }
+  if (page === 'arap') { loadArap(false); }
   if (page === 'workshop') { populateWsPeriods(); loadWorkshop(); }
   if (page === 'booking') { loadBookingPage(); }
   if (page === 'mindmap') { populateMMPeriods(); loadMindmap(); }
@@ -7034,6 +7108,148 @@ function renderTaxInvoice(d, guid) {
     h += '</div>';
     return h;
 }
+
+// ── AR / AP PAGE ──────────────────────────────
+let _arapSide = 'AR';
+let _arapData = null;
+
+function switchArapTab(side) {
+    _arapSide = side;
+    document.querySelectorAll('[data-rtab]').forEach(b => b.classList.toggle('active', b.dataset.rtab === side));
+    if (_arapData) renderArap(_arapData);
+    else loadArap(false);
+}
+function loadArap(keepFilter, filterLookup) {
+    let search = filterLookup !== undefined ? filterLookup : (document.getElementById('arapSearch') ? document.getElementById('arapSearch').value.trim() : '');
+    if (!keepFilter && document.getElementById('arapSearch')) document.getElementById('arapSearch').value = search;
+    let url = '/api/arap?side=' + _arapSide + (search ? '&search=' + encodeURIComponent(search) : '');
+    let body = document.getElementById('arapTableBody');
+    if (body) body.innerHTML = '<tr><td style="text-align:center;padding:24px;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:6px">Loading...</div></td></tr>';
+    fetch(url)
+        .then(r => r.json())
+        .then(d => {
+            if (d.error) { document.getElementById('arapTableBody').innerHTML = '<tr><td style="color:var(--error);text-align:center;padding:24px">' + d.error + '</td></tr>'; return; }
+            _arapData = d;
+            _arapData._search = search;
+            renderArap(d);
+            loadArapKpis(d);
+        })
+        .catch(e => { if (body) body.innerHTML = '<tr><td style="color:var(--error);text-align:center;padding:24px">Error: ' + e.message + '</td></tr>'; });
+}
+async function loadArapKpis(d) {
+    let ar = d.side === 'AR' ? d : await (await fetch('/api/arap?side=AR')).json();
+    let ap = d.side === 'AP' ? d : await (await fetch('/api/arap?side=AP')).json();
+    let fmt = v => '₹' + (Math.abs(v)).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    let o1 = document.getElementById('arapKpiReceivable'); if (o1) o1.textContent = fmt(ar.receivable);
+    let s1 = document.getElementById('arapKpiReceivableSec'); if (s1) s1.textContent = ar.count + ' parties';
+    let o2 = document.getElementById('arapKpiPayable'); if (o2) o2.textContent = fmt(ap.receivable);
+    let s2 = document.getElementById('arapKpiPayableSec'); if (s2) s2.textContent = ap.count + ' parties';
+    let o3 = document.getElementById('arapKpiCount'); if (o3) o3.textContent = d.count;
+    let s3 = document.getElementById('arapKpiCountSec'); if (s3) s3.textContent = d.side + ' list';
+    let overdue = 0;
+    (d.rows || []).forEach(r => {
+        if (r.balance > 0) {
+            let a = r.aging || {};
+            overdue += (a.b90 || 0) + (a.over90 || 0);
+        }
+    });
+    let o4 = document.getElementById('arapKpiOverdue'); if (o4) o4.textContent = fmt(overdue);
+    let s4 = document.getElementById('arapKpiOverdueSec'); if (s4) s4.textContent = d.side + ' · 60+ days';
+}
+function renderArap(d) {
+    let body = document.getElementById('arapTableBody');
+    let subtitle = document.getElementById('arapSubtitle');
+    let view = d.side === 'AR' ? 'Receivables (Accounts Receivable)' : 'Payables (Accounts Payable)';
+    if (subtitle) subtitle.textContent = view + (d._search ? ' — filtered by "' + d._search + '"' : '') + ' · ' + d.count + ' parties';
+    if (!body) return;
+    let rows = d.rows || [];
+    if (!rows.length) { body.innerHTML = '<tr><td style="text-align:center;padding:24px;color:var(--text2)">No parties found.</td></tr>'; return; }
+    let html = '';
+    let fmt = v => (Math.abs(v)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    rows.forEach((r, i) => {
+        let positive = r.balance > 0;
+        let color = d.side === 'AR' ? (positive ? '#d32f2f' : '#1976d2') : (positive ? '#1976d2' : '#d32f2f');
+        let balTxt = '₹' + fmt(r.balance);
+        let last = r.last_date ? plFmtDate(r.last_date) : '—';
+        let state = r.state || '';
+        let gstin = r.gstn || '';
+        let a = r.aging || { current: 0, b30: 0, b60: 0, b90: 0, over90: 0 };
+        let cell = v => v === undefined ? '—' : plFmtPlain(v);
+        html += '<tr class="arap-row" style="cursor:pointer" onclick="openArapParty(\'' + escAttr(r.ledger) + '\')">' +
+            '<td style="font-weight:600">' + esc(r.ledger) + '</td>' +
+            '<td>' + esc(r.group) + '</td>' +
+            '<td class="r" style="text-align:right;font-weight:700;color:' + color + '">' + balTxt + '</td>' +
+            '<td class="r" style="text-align:right">' + r.lines + '</td>' +
+            '<td class="r" style="text-align:right">' + last + '</td>' +
+            '<td class="r" style="text-align:center">' + (positive ? cell(a.current) : '—') + '</td>' +
+            '<td class="r" style="text-align:center">' + (positive ? cell(a.b30) : '—') + '</td>' +
+            '<td class="r" style="text-align:center">' + (positive ? cell(a.b60) : '—') + '</td>' +
+            '<td class="r" style="text-align:center">' + (positive ? cell(a.b90) : '—') + '</td>' +
+            '<td class="r" style="text-align:center">' + (positive ? cell(a.over90) : '—') + '</td>' +
+            '<td style="font-size:11px">' + esc(state) + (gstin ? '<br>' + esc(gstin) : '') + '</td>' +
+            '</tr>';
+    });
+    body.innerHTML = html;
+}
+function escAttr(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;');
+}
+let _arapPartyOpen = false;
+function openArapParty(ledger) {
+    if (_arapPartyOpen) return;
+    _arapPartyOpen = true;
+    let overlay = document.createElement('div');
+    overlay.className = 'pl-slide-overlay';
+    overlay.style.zIndex = '1050';
+    overlay.onclick = function() { overlay.remove(); let p = document.getElementById('arapPartyPanel'); if (p) p.remove(); _arapPartyOpen = false; };
+    let panel = document.createElement('div');
+    panel.className = 'pl-slide';
+    panel.id = 'arapPartyPanel';
+    panel.style.zIndex = '1051';
+    panel.style.width = '680px';
+    panel.style.maxWidth = '96vw';
+    panel.innerHTML = '<div class="pl-slide-header"><div><h3 style="margin:0;font-size:15px;font-weight:700">' + esc(ledger) + '</h3><p id="arapPartySub" style="margin:2px 0 0 0;font-size:12px;color:var(--text2)">' + esc(_arapSide) + '</p></div><button class="pl-slide-close" onclick="document.getElementById(\'arapPartyPanel\').remove();document.querySelectorAll(\'.pl-slide-overlay\').forEach(o=>{if(o.style.zIndex===\'1050\')o.remove()});_arapPartyOpen=false;">✕</button></div><div class="pl-slide-body" id="arapPartyBody"><div style="padding:20px;text-align:center;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:8px">Loading transactions...</div></div></div>';
+    document.body.appendChild(overlay);
+    document.body.appendChild(panel);
+    requestAnimationFrame(() => { overlay.classList.remove('hidden'); panel.classList.remove('hidden'); });
+    renderArapParty(ledger, _arapSide);
+}
+async function renderArapParty(ledger, side) {
+    let body = document.getElementById('arapPartyBody');
+    try {
+        let d = await (await fetch('/api/arap/party?ledger=' + encodeURIComponent(ledger) + '&side=' + side)).json();
+        if (!body) return;
+        if (d.error) { body.innerHTML = '<div style="padding:20px;color:var(--error)">' + esc(d.error) + '</div>'; return; }
+        let a = d.aging || {};
+        let fmt = v => (Math.abs(v)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        let amtCell = (v, baseColor, extra) => '<td style="text-align:right;font-weight:600;color:' + (Math.abs(v) > 0.01 ? baseColor : 'var(--text2)') + '"' + (extra || '') + '>₹' + fmt(v) + '</td>';
+        let html = '';
+        html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">';
+        html += '<div class="arap-chip" style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:130px"><div style="font-size:11px;color:var(--text2)">Outstanding</div><div style="font-size:16px;font-weight:800">₹' + fmt(d.balance) + '</div></div>';
+        let buckets = [['Current', a.current], ['0-30', a.b30], ['31-60', a.b60], ['61-90', a.b90], ['90+', a.over90]];
+        buckets.forEach(b => {
+            html += '<div class="arap-chip" style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:110px"><div style="font-size:11px;color:var(--text2)">' + b[0] + '</div><div style="font-size:15px;font-weight:700">₹' + fmt(b[1]) + '</div></div>';
+        });
+        html += '</div>';
+        html += '<div style="max-height:420px;overflow:auto"><table class="pl-table" style="font-size:12px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Vch No</th><th style="text-align:left">Vch Type</th><th class="r" style="text-align:right">Amount</th></tr></thead><tbody>';
+        (d.lines || []).forEach(l => {
+            let isSales = /sales/i.test(l.vch_type);
+            let col = side === 'AR' ? '#d32f2f' : '#1976d2';
+            html += '<tr class="arap-line" data-guid="' + escAttr(l.guid) + '"' + (isSales ? ' style="cursor:pointer"' : '') + ' onclick="' + (isSales ? "openPlVoucherDetail('" + escAttr(l.guid) + "')" : '') + '">' +
+                '<td>' + plFmtDate(l.date) + '</td>' +
+                '<td>' + esc(l.vch_no) + '</td>' +
+                '<td>' + esc(l.vch_type) + '</td>' +
+                '<td style="text-align:right;font-weight:600;color:' + col + '">₹' + fmt(l.amount) + '</td></tr>';
+        });
+        html += '</tbody></table></div>';
+        body.innerHTML = html;
+        let sub = document.getElementById('arapPartySub');
+        if (sub) sub.textContent = (side === 'AR' ? 'Accounts Receivable' : 'Accounts Payable') + ' · ' + d.lines.length + ' entries';
+    } catch (e) {
+        if (body) body.innerHTML = '<div style="padding:20px;color:var(--error)">Error: ' + esc(e.message) + '</div>';
+    }
+}
+
 function plFmt(v) {
     if (v === null || v === undefined) return '<span class="pl-neg">—</span>';
     let neg = v < 0;
@@ -8960,7 +9176,7 @@ function getExportPeriod(page) {
     } catch { return "All Time"; }
 }
 function getExportFileName(page, period) {
-    let map = { 'dashboard':'Dashboard','items':'Item-Wise Profitability','sales':'Sales','expenses':'Expenses','income-statement':'P&L','stock-upload':'Stock Upload','budget':'Budget' };
+    let map = { 'dashboard':'Dashboard','items':'Item-Wise Profitability','sales':'Sales','expenses':'Expenses','income-statement':'P&L','arap':'AR-AP','stock-upload':'Stock Upload','budget':'Budget' };
     let base = map[page] || page;
     let safePeriod = (period || "All Time").replace(/[^a-zA-Z0-9\-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
     let date = new Date().toISOString().slice(0,10);
@@ -9132,6 +9348,21 @@ async function pageExportExcel(page) {
         case 'income-statement': {
             let pl = tableToAOA(document.getElementById('plTable'));
             if (pl.length) addSheetWithMeta(wb, 'P&L', pl, period);
+            break;
+        }
+        case 'arap': {
+            let side = _arapSide === 'AR' ? 'Receivables (AR)' : 'Payables (AP)';
+            let kpis = [
+                ['Metric', 'Value'],
+                ['Type', side],
+                ['Total Receivables', document.getElementById('arapKpiReceivable')?.textContent || ''],
+                ['Total Payables', document.getElementById('arapKpiPayable')?.textContent || ''],
+                ['Parties With Balance', document.getElementById('arapKpiCount')?.textContent || ''],
+                ['Overdue (>60 days)', document.getElementById('arapKpiOverdue')?.textContent || '']
+            ];
+            addSheetWithMeta(wb, 'AR/AP Summary', kpis, period);
+            let tbl = tableToAOA(document.getElementById('arapTable'));
+            if (tbl.length) addSheetWithMeta(wb, side, tbl, period);
             break;
         }
         case 'stock-upload': {
