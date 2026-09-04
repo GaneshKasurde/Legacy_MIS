@@ -716,6 +716,81 @@ td.neg { color:var(--error); }
 .pl-slide-typeactions a{font-size:12px;font-weight:600;color:#7E57C2;cursor:pointer;text-decoration:none}
 .pl-slide-typeactions a:hover{text-decoration:underline}
 .pl-slide-typemenu{min-width:220px}
+
+/* ── AR/AP module ─────────────────────────── */
+.arap-filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.arap-filters .f-item{display:flex;flex-direction:column;gap:4px}
+.arap-filters .f-item.f-grow{flex:1;min-width:150px}
+.arap-filters .f-item.f-btns{flex-direction:row;gap:6px;align-items:flex-end}
+.arap-filters label{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.4px}
+.arap-filters .f-date,.arap-filters .f-text{padding:7px 9px;font-size:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
+.arap-filters .f-text{min-width:150px}
+.ar-btn{padding:7px 14px;font-size:12px;font-weight:600;border-radius:8px;cursor:pointer;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+.ar-btn.primary{background:#1976d2;border-color:#1976d2;color:#fff}
+.ar-btn:hover{opacity:.9}
+.arap-subnav{display:flex;gap:4px;margin-bottom:16px;border-bottom:2px solid var(--border);flex-wrap:wrap}
+.arap-subnav .asub{padding:9px 16px;font-size:13px;font-weight:600;color:var(--text2);background:transparent;border:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px}
+.arap-subnav .asub.active{color:#1976d2;border-bottom-color:#1976d2}
+.arap-subnav .asub:hover{color:var(--text)}
+.ar-sec-title{font-size:14px;font-weight:700;margin-bottom:8px}
+.ar-sec-sub{font-size:12px;font-weight:500;color:var(--text2)}
+.ar-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:1100px){.ar-grid2{grid-template-columns:1fr}}
+.ar-age{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px}
+.age-row{display:flex;align-items:center;gap:10px;padding:7px 4px;cursor:pointer;border-radius:8px}
+.age-row:hover{background:var(--hover)}
+.age-row .age-tag{width:12px;height:12px;border-radius:3px;flex-shrink:0}
+.age-row .age-label{font-size:12px;font-weight:600;width:110px;flex-shrink:0}
+.age-row .age-bar{flex:1;height:14px;background:var(--bg);border-radius:7px;overflow:hidden;position:relative}
+.age-row .age-fill{height:100%;border-radius:7px;min-width:2px}
+.age-row .age-val{font-size:12px;font-weight:700;width:120px;text-align:right;flex-shrink:0}
+.age-row .age-pct{font-size:11px;color:var(--text2);width:46px;text-align:right;flex-shrink:0}
+.age-foot{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);padding:8px 4px 2px;border-top:1px solid var(--border);margin-top:6px}
+.ar-net-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
+.net-item{display:flex;justify-content:space-between;padding:8px 2px;font-size:13px;color:var(--text2)}
+.net-item b{color:var(--text);font-size:15px}
+.net-total{display:flex;justify-content:space-between;padding:12px 2px;font-size:14px;font-weight:700;border-top:1px solid var(--border);margin-top:6px}
+.ar-top{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.ar-top table{width:100%;border-collapse:collapse;font-size:12px}
+.ar-top th,.ar-top td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left}
+.ar-top th{background:var(--bg);font-size:11px;text-transform:uppercase;color:var(--text2);letter-spacing:.4px}
+.ar-top tr:last-child td{border-bottom:none}
+.ar-top tr.party-row{cursor:pointer}
+.ar-top tr.party-row:hover{background:var(--hover)}
+.ar-more{font-size:12px;font-weight:600;color:#1976d2;cursor:pointer;text-decoration:none}
+.ar-more:hover{text-decoration:underline}
+.status-pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:700}
+.status-Healthy{background:#e8f5e9;color:#2e7d32}
+.status-DueSoon{background:#fff8e1;color:#f9a825}
+.status-Overdue{background:#fff3e0;color:#ef6c00}
+.status-Critical{background:#ffebee;color:#c62828}
+.e-cell{display:inline-flex;gap:5px;align-items:center;justify-content:center}
+.kpi-action{background:none;border:1px solid var(--border);border-radius:6px;padding:3px 7px;font-size:11px;cursor:pointer;color:var(--text2)}
+.kpi-action:hover{background:var(--hover);color:var(--text)}
+.kpi-action.warn{color:#d32f2f;border-color:#d32f2f33}
+.kpi-action.good{color:#1976d2;border-color:#1976d233}
+.ar-actions{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.ar-action{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border);font-size:12px}
+.ar-action:last-child{border-bottom:none}
+.ar-action .a-main{font-weight:600}
+.ar-action .a-sub{font-size:11px;color:var(--text2);margin-top:2px}
+.pri-High{color:#d32f2f;font-weight:700}
+.pri-Medium{color:#ef6c00;font-weight:700}
+.pri-Low{color:#2e7d32;font-weight:700}
+.ar-flow-in{color:#1976d2}
+.ar-flow-out{color:#d32f2f}
+.detail-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.detail-chip{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:9px 12px;min-width:120px}
+.detail-chip .dc-label{font-size:11px;color:var(--text2)}
+.detail-chip .dc-val{font-size:15px;font-weight:800}
+.detail-chip .dc-val.pos{color:#d32f2f}
+.detail-chip .dc-val.neg{color:#1976d2}
+[data-theme="dark"] .arap-subnav .asub.active{color:#90caf9;border-bottom-color:#90caf9}
+[data-theme="dark"] .status-Healthy{background:#1b2e22;color:#81c784}
+[data-theme="dark"] .status-DueSoon{background:#332e17;color:#ffd54f}
+[data-theme="dark"] .status-Overdue{background:#33251a;color:#ffb74d}
+[data-theme="dark"] .status-Critical{background:#331c1c;color:#ef9a9a}
+
 .tax-wrap{font-size:12px;color:#111;line-height:1.45;background:#fff}
 .tax-title{text-align:center;font-weight:800;font-size:15px;padding:6px;border:1px solid #111;border-bottom:none}
 .tax-inv{width:100%;border-collapse:collapse;table-layout:fixed}
@@ -2288,10 +2363,6 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px">
         <h2 class="page-title" style="margin:0;font-size:20px">Accounts Receivable / Payable</h2>
         <div style="display:flex;gap:8px;align-items:center">
-          <div style="position:relative">
-            <input id="arapSearch" type="text" placeholder="Search party..." style="padding:6px 10px;font-size:12px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);width:180px"
-              oninput="loadArap(true)">
-          </div>
           <div class="export-dropdown-wrap">
             <button class="btn-export" onclick="toggleExportDropdown(this)" title="Export">Export &#9662;</button>
             <div class="export-dropdown-menu">
@@ -2299,60 +2370,197 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
               <button onclick="pageExport('arap','pdf')">PDF</button>
             </div>
           </div>
-          <button class="btn-refresh" onclick="loadArap(false)" title="Refresh">&#8635;</button>
+          <button class="btn-refresh" onclick="loadArapOverview(true)" title="Refresh">&#8635;</button>
         </div>
       </div>
-      <p id="arapSubtitle" style="font-size:13px;color:var(--text2);margin:0 0 8px 0"></p>
-      <div style="display:flex;gap:4px;margin-bottom:12px;border-bottom:2px solid var(--border)">
-        <button class="tab-btn active" data-rtab="AR" onclick="switchArapTab('AR')">Receivables (AR)</button>
-        <button class="tab-btn" data-rtab="AP" onclick="switchArapTab('AP')">Payables (AP)</button>
+
+      <!-- Filter Bar -->
+      <div class="arap-filters">
+        <div class="f-item"><label>From</label><input type="date" id="arapFrom" class="f-date"></div>
+        <div class="f-item"><label>To</label><input type="date" id="arapTo" class="f-date"></div>
+        <div class="f-item f-grow"><label>Customer</label><input type="text" id="arapCustFilter" class="f-text" placeholder="All customers"></div>
+        <div class="f-item f-grow"><label>Supplier</label><input type="text" id="arapSuppFilter" class="f-text" placeholder="All suppliers"></div>
+        <div class="f-item"><label>Ageing</label>
+          <select id="arapAgeFilter" class="f-date">
+            <option value="">All buckets</option>
+            <option value="notDue">Not Due</option>
+            <option value="b30">0-30 days</option>
+            <option value="b60">31-60 days</option>
+            <option value="b90">61-90 days</option>
+            <option value="b180">91-180 days</option>
+            <option value="over180">180+ days</option>
+          </select>
+        </div>
+        <div class="f-item f-btns">
+          <button class="ar-btn primary" onclick="applyArapFiltersClick()">Apply</button>
+          <button class="ar-btn" onclick="resetArapFiltersClick()">Reset</button>
+        </div>
       </div>
 
-      <!-- KPI Cards -->
-      <div class="kpi-row" style="margin-bottom:16px">
-        <div class="kpi-card">
+      <!-- In-page sub-navigation -->
+      <div class="arap-subnav">
+        <button class="asub active" data-asub="overview" onclick="switchArapSub('overview')">Overview</button>
+        <button class="asub" data-asub="receivables" onclick="switchArapSub('receivables')">Receivables</button>
+        <button class="asub" data-asub="payables" onclick="switchArapSub('payables')">Payables</button>
+        <button class="asub" data-asub="cashflow" onclick="switchArapSub('cashflow')">Cash Flow</button>
+        <button class="asub" data-asub="actions" onclick="switchArapSub('actions')">Action Center</button>
+      </div>
+
+      <!-- ═══ KPI cards (shared, top of every view) ═══ -->
+      <div class="kpi-row arap-kpis" style="margin-bottom:16px">
+        <div class="kpi-card" style="cursor:pointer" onclick="switchArapSub('receivables')" title="View receivables">
           <div class="kpi-label">Total Receivables</div>
           <div class="kpi-value" id="arapKpiReceivable">—</div>
           <div class="kpi-secondary" id="arapKpiReceivableSec"></div>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card" style="cursor:pointer" onclick="switchArapSub('receivables')" title="Overdue receivables">
+          <div class="kpi-label">Overdue Receivable</div>
+          <div class="kpi-value" id="arapKpiOverdueRec">—</div>
+          <div class="kpi-secondary" id="arapKpiOverdueRecSec"></div>
+        </div>
+        <div class="kpi-card" style="cursor:pointer" onclick="switchArapSub('payables')" title="View payables">
           <div class="kpi-label">Total Payables</div>
           <div class="kpi-value" id="arapKpiPayable">—</div>
           <div class="kpi-secondary" id="arapKpiPayableSec"></div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Parties With Balance</div>
-          <div class="kpi-value" id="arapKpiCount">—</div>
-          <div class="kpi-secondary" id="arapKpiCountSec"></div>
+        <div class="kpi-card" style="cursor:pointer" onclick="switchArapSub('payables')" title="Overdue payables">
+          <div class="kpi-label">Overdue Payable</div>
+          <div class="kpi-value" id="arapKpiOverduePay">—</div>
+          <div class="kpi-secondary" id="arapKpiOverduePaySec"></div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Overdue (&gt;90 days)</div>
-          <div class="kpi-value" id="arapKpiOverdue">—</div>
-          <div class="kpi-secondary" id="arapKpiOverdueSec"></div>
+        <div class="kpi-card" style="cursor:pointer;border-top:3px solid #1976d2" onclick="switchArapSub('cashflow')" title="Expected collections">
+          <div class="kpi-label" style="color:#1976d2">Expected Collection</div>
+          <div class="kpi-value" id="arapKpiExpColl">—</div>
+          <div class="kpi-secondary" id="arapKpiExpCollSec"></div>
+        </div>
+        <div class="kpi-card" style="cursor:pointer;border-top:3px solid #d32f2f" onclick="switchArapSub('cashflow')" title="Expected payments">
+          <div class="kpi-label" style="color:#d32f2f">Expected Payment</div>
+          <div class="kpi-value" id="arapKpiExpPay">—</div>
+          <div class="kpi-secondary" id="arapKpiExpPaySec"></div>
         </div>
       </div>
 
-      <!-- Party Table -->
-      <div class="table-card table-scroll">
-        <table id="arapTable" style="font-size:12px">
-          <thead>
-            <tr>
-              <th style="text-align:left">Party</th>
-              <th style="text-align:left">Group</th>
-              <th class="r" style="text-align:right">Outstanding</th>
-              <th class="r" style="text-align:right">Lines</th>
-              <th class="r" style="text-align:right">Last Activity</th>
-              <th class="r" style="text-align:center">Current</th>
-              <th class="r" style="text-align:center">0-30</th>
-              <th class="r" style="text-align:center">31-60</th>
-              <th class="r" style="text-align:center">61-90</th>
-              <th class="r" style="text-align:center">&gt;90</th>
-              <th style="text-align:left">State / GSTIN</th>
-            </tr>
-          </thead>
-          <tbody id="arapTableBody"><tr><td style="text-align:center;padding:24px;color:var(--text2)">Loading...</td></tr></tbody>
-        </table>
+      <div id="arapSubtitle" style="font-size:12px;color:var(--text2);margin:0 0 10px 0"></div>
+
+      <!-- ═══ OVERVIEW view ═══ -->
+      <div id="arapV-overview">
+        <div class="ar-grid2">
+          <div>
+            <div class="ar-sec-title">Receivables Ageing</div>
+            <div class="ar-age" id="arapArAge"></div>
+          </div>
+          <div>
+            <div class="ar-sec-title">Payables Ageing</div>
+            <div class="ar-age" id="arapApAge"></div>
+          </div>
+        </div>
+        <div class="ar-grid2" style="margin-top:14px">
+          <div>
+            <div class="ar-sec-title">Receivable vs Payable Trend (7 months)</div>
+            <div class="table-card" style="padding:10px"><div class="chart-body" style="height:240px"><canvas id="arapTrendChart"></canvas></div></div>
+          </div>
+          <div>
+            <div class="ar-sec-title">Net Position</div>
+            <div class="ar-net-card">
+              <div class="net-item"><span>Net Receivable</span><b id="arapNetRec">—</b></div>
+              <div class="net-item"><span>Net Payable</span><b id="arapNetPay">—</b></div>
+              <div class="net-total"><span>Net Cash In(+)/Out(–)</span><b id="arapNetPos">—</b></div>
+            </div>
+          </div>
+        </div>
+        <div class="ar-grid2" style="margin-top:14px">
+          <div>
+            <div class="ar-sec-title">Top Customers</div>
+            <div class="ar-top" id="arapTopCustomers"></div>
+            <div style="margin-top:6px;text-align:right"><a class="ar-more" onclick="switchArapSub('receivables')">View all receivables →</a></div>
+          </div>
+          <div>
+            <div class="ar-sec-title">Top Suppliers</div>
+            <div class="ar-top" id="arapTopSuppliers"></div>
+            <div style="margin-top:6px;text-align:right"><a class="ar-more" onclick="switchArapSub('payables')">View all payables →</a></div>
+          </div>
+        </div>
       </div>
+
+      <!-- ═══ RECEIVABLES view ═══ -->
+      <div id="arapV-receivables" class="hidden">
+        <div class="ar-sec-title">All Receivables <span id="arapRecCount" class="ar-sec-sub"></span></div>
+        <div class="table-card table-scroll">
+          <table id="arapRecTable" style="font-size:12px">
+            <thead>
+              <tr>
+                <th style="text-align:left">Party</th>
+                <th style="text-align:left">Group</th>
+                <th class="r">Outstanding</th>
+                <th class="r">Overdue</th>
+                <th class="r">Oldest (days)</th>
+                <th class="r">Last Payment</th>
+                <th style="text-align:center">Status</th>
+                <th style="text-align:center">Action</th>
+              </tr>
+            </thead>
+            <tbody id="arapRecBody"><tr><td style="text-align:center;padding:24px;color:var(--text2)">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ═══ PAYABLES view ═══ -->
+      <div id="arapV-payables" class="hidden">
+        <div class="ar-sec-title">All Payables <span id="arapPayCount" class="ar-sec-sub"></span></div>
+        <div class="table-card table-scroll">
+          <table id="arapPayTable" style="font-size:12px">
+            <thead>
+              <tr>
+                <th style="text-align:left">Party</th>
+                <th style="text-align:left">Group</th>
+                <th class="r">Outstanding</th>
+                <th class="r">Overdue</th>
+                <th class="r">Oldest (days)</th>
+                <th class="r">Last Payment</th>
+                <th style="text-align:center">Status</th>
+                <th style="text-align:center">Action</th>
+              </tr>
+            </thead>
+            <tbody id="arapPayBody"><tr><td style="text-align:center;padding:24px;color:var(--text2)">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ═══ CASH FLOW view ═══ -->
+      <div id="arapV-cashflow" class="hidden">
+        <div class="ar-sec-title">Expected Cash Flow</div>
+        <div class="table-card table-scroll">
+          <table id="arapFlowTable" style="font-size:12px">
+            <thead>
+              <tr>
+                <th style="text-align:left">Window</th>
+                <th class="r">Expected Receivable</th>
+                <th class="r">Expected Payable</th>
+                <th class="r">Net</th>
+              </tr>
+            </thead>
+            <tbody id="arapFlowBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ═══ ACTION CENTER view ═══ -->
+      <div id="arapV-actions" class="hidden">
+        <div class="ar-grid2">
+          <div>
+            <div class="ar-sec-title">Customer Follow-ups</div>
+            <div class="ar-actions" id="arapFollowUps"></div>
+          </div>
+          <div>
+            <div class="ar-sec-title">Supplier Payments Due</div>
+            <div class="ar-actions" id="arapPaymentsDue"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Customer / Supplier detail popup -->
+      <div id="arapDetailOverlay" class="pl-slide-overlay hidden"></div>
+      <div id="arapDetailPanel" class="pl-slide hidden" style="width:760px;max-width:96vw"></div>
     </div>
 
     <!-- ═══ WORKSHOP PAGE ═══ -->
@@ -3025,7 +3233,7 @@ function switchPage(page) {
   if (page === 'sales') { populateSalesMonths(); loadSalesPage(); }
   if (page === 'expenses') { populateExpMonths(); loadExpenses(); }
   if (page === 'income-statement') { loadPL(); }
-  if (page === 'arap') { loadArap(false); }
+  if (page === 'arap') { loadArapOverview(true); }
   if (page === 'workshop') { populateWsPeriods(); loadWorkshop(); }
   if (page === 'booking') { loadBookingPage(); }
   if (page === 'mindmap') { populateMMPeriods(); loadMindmap(); }
@@ -7110,145 +7318,398 @@ function renderTaxInvoice(d, guid) {
 }
 
 // ── AR / AP PAGE ──────────────────────────────
-let _arapSide = 'AR';
 let _arapData = null;
+let _arapSub = 'overview';
+let _arapCustCache = {};
+let _arapTrendChart = null;
 
-function switchArapTab(side) {
-    _arapSide = side;
-    document.querySelectorAll('[data-rtab]').forEach(b => b.classList.toggle('active', b.dataset.rtab === side));
-    if (_arapData) renderArap(_arapData);
-    else loadArap(false);
+function arapIN(v) { return (v === null || v === undefined) ? 0 : Number(v); }
+
+function arapFmtMoney(v) {
+    let n = arapIN(v);
+    return '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 }
-function loadArap(keepFilter, filterLookup) {
-    let search = filterLookup !== undefined ? filterLookup : (document.getElementById('arapSearch') ? document.getElementById('arapSearch').value.trim() : '');
-    if (!keepFilter && document.getElementById('arapSearch')) document.getElementById('arapSearch').value = search;
-    let url = '/api/arap?side=' + _arapSide + (search ? '&search=' + encodeURIComponent(search) : '');
-    let body = document.getElementById('arapTableBody');
-    if (body) body.innerHTML = '<tr><td style="text-align:center;padding:24px;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:6px">Loading...</div></td></tr>';
-    fetch(url)
+function arapFmtPct(v) { return Math.round(arapIN(v) * 100) + '%'; }
+
+function switchArapSub(name, bucket) {
+    _arapSub = name;
+    document.querySelectorAll('[data-asub]').forEach(b => b.classList.toggle('active', b.dataset.asub === name));
+    ['overview', 'receivables', 'payables', 'cashflow', 'actions'].forEach(v => {
+        let el = document.getElementById('arapV-' + v);
+        if (el) el.classList.toggle('hidden', v !== name);
+    });
+    if (name === 'receivables') { if (_arapData) renderArapRecTable(bucket); }
+    else if (name === 'payables') { if (_arapData) renderArapPayTable(bucket); }
+    else if (name === 'actions') { if (_arapData) renderArapActions(); }
+    if (name === 'overview' && _arapData && !_arapTrendChart) renderArapTrend();
+}
+
+function applyArapFiltersClick() { loadArapOverview(true); }
+function resetArapFiltersClick() {
+    ['arapFrom', 'arapTo', 'arapCustFilter', 'arapSuppFilter', 'arapAgeFilter'].forEach(id => { let el = document.getElementById(id); if (el) el.value = ''; });
+    loadArapOverview(true);
+}
+
+function getArapFilterParams() {
+    let p = new URLSearchParams();
+    let f = v => { let el = document.getElementById(v); return el ? el.value.trim() : ''; };
+    if (f('arapFrom')) p.set('from', f('arapFrom'));
+    if (f('arapTo')) p.set('to', f('arapTo'));
+    if (f('arapCustFilter')) p.set('customer', f('arapCustFilter'));
+    if (f('arapSuppFilter')) p.set('supplier', f('arapSuppFilter'));
+    return p.toString();
+}
+
+function loadArapOverview(force) {
+    let sub = document.getElementById('arapSubtitle');
+    let q = getArapFilterParams();
+    if (sub) sub.textContent = q ? 'Filtered · ' + q.replace(/&/g, ' · ') : 'Loading…';
+    fetch('/api/arap/overview' + (q ? '?' + q : ''))
         .then(r => r.json())
         .then(d => {
-            if (d.error) { document.getElementById('arapTableBody').innerHTML = '<tr><td style="color:var(--error);text-align:center;padding:24px">' + d.error + '</td></tr>'; return; }
+            if (sub) sub.textContent = '';
+            if (d.error) { if (sub) sub.textContent = d.error; return; }
             _arapData = d;
-            _arapData._search = search;
-            renderArap(d);
-            loadArapKpis(d);
+            renderArapKpis(d);
+            renderArapAge(d);
+            renderArapTop(d);
+            renderArapNet(d);
+            renderArapTrend();
+            renderArapRecTable();
+            renderArapPayTable();
+            renderArapFlow(d);
+            renderArapActions();
+            renderArapCounts(d);
         })
-        .catch(e => { if (body) body.innerHTML = '<tr><td style="color:var(--error);text-align:center;padding:24px">Error: ' + e.message + '</td></tr>'; });
+        .catch(e => { if (sub) sub.textContent = 'Error: ' + e.message; });
 }
-async function loadArapKpis(d) {
-    let ar = d.side === 'AR' ? d : await (await fetch('/api/arap?side=AR')).json();
-    let ap = d.side === 'AP' ? d : await (await fetch('/api/arap?side=AP')).json();
-    let fmt = v => '₹' + (Math.abs(v)).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-    let o1 = document.getElementById('arapKpiReceivable'); if (o1) o1.textContent = fmt(ar.receivable);
-    let s1 = document.getElementById('arapKpiReceivableSec'); if (s1) s1.textContent = ar.count + ' parties';
-    let o2 = document.getElementById('arapKpiPayable'); if (o2) o2.textContent = fmt(ap.receivable);
-    let s2 = document.getElementById('arapKpiPayableSec'); if (s2) s2.textContent = ap.count + ' parties';
-    let o3 = document.getElementById('arapKpiCount'); if (o3) o3.textContent = d.count;
-    let s3 = document.getElementById('arapKpiCountSec'); if (s3) s3.textContent = d.side + ' list';
-    let overdue = 0;
-    (d.rows || []).forEach(r => {
-        if (r.balance > 0) {
-            let a = r.aging || {};
-            overdue += (a.b90 || 0) + (a.over90 || 0);
+
+function renderArapKpis(d) {
+    let set = (id, val, sec) => { let el = document.getElementById(id); if (el) el.textContent = val; let se = document.getElementById(id + 'Sec'); if (se) se.textContent = sec || ''; };
+    set('arapKpiReceivable', arapFmtMoney(d.ar_total), d.ar_count + ' parties');
+    set('arapKpiOverdueRec', arapFmtMoney(d.ar_overdue), d.ar_overdue_count + ' parties overdue');
+    set('arapKpiPayable', arapFmtMoney(d.ap_total), d.ap_count + ' parties');
+    set('arapKpiOverduePay', arapFmtMoney(d.ap_overdue), d.ap_overdue_count + ' parties overdue');
+    let coll = arapIN(d.ar_expected.e30) + arapIN(d.ar_expected.e60);
+    let pay = arapIN(d.ap_expected.e30) + arapIN(d.ap_expected.e60);
+    set('arapKpiExpColl', arapFmtMoney(coll), 'next 60 days (projected)');
+    set('arapKpiExpPay', arapFmtMoney(pay), 'next 60 days (projected)');
+}
+
+const AR_AGE_META = [
+    { key: 'notDue', label: 'Not Due', color: '#2e7d32' },
+    { key: 'b30', label: '0-30 days', color: '#66bb6a' },
+    { key: 'b60', label: '31-60 days', color: '#fbc02d' },
+    { key: 'b90', label: '61-90 days', color: '#fb8c00' },
+    { key: 'b180', label: '91-180 days', color: '#e53935' },
+    { key: 'over180', label: '180+ days', color: '#8e24aa' }
+];
+
+function renderArapAge(d) {
+    renderAgeEl('arapArAge', d.ar_buckets, d.ar_total, 'receivables');
+    renderAgeEl('arapApAge', d.ap_buckets, d.ap_total, 'payables');
+}
+function renderAgeEl(id, buckets, total, sideView) {
+    let el = document.getElementById(id);
+    if (!el) return;
+    let rows = '', sum = 0;
+    AR_AGE_META.forEach(m => {
+        let amt = arapIN(buckets[m.key]);
+        sum += amt;
+    });
+    let pct = total > 0 ? (v) => Math.round(v / total * 100) + '%' : () => '0%';
+    AR_AGE_META.forEach(m => {
+        let amt = arapIN(buckets[m.key]);
+        let p = total > 0 ? Math.round(amt / total * 100) : 0;
+        let w = total > 0 ? Math.round(amt / total * 100) : 0;
+        rows += '<div class="age-row" title="Filter ' + m.label + '" onclick="filterArapAge(\'' + sideView + '\',\'' + (m.key === 'notDue' ? 'notDue' : m.key) + '\')">' +
+            '<span class="age-tag" style="background:' + m.color + '"></span>' +
+            '<span class="age-label">' + m.label + '</span>' +
+            '<span class="age-bar"><span class="age-fill" style="width:' + Math.max(w, 2) + '%;background:' + m.color + '"></span></span>' +
+            '<span class="age-val">' + arapFmtMoney(amt) + '</span>' +
+            '<span class="age-pct">' + p + '%</span></div>';
+    });
+    el.innerHTML = rows + '<div class="age-foot"><span>Total</span><b>' + arapFmtMoney(total) + '</b></div>';
+}
+
+function filterArapAge(sideView, bucketKey) {
+    let select = document.getElementById('arapAgeFilter');
+    if (select) select.value = bucketKey;
+    switchArapSub(sideView, bucketKey);
+}
+
+function renderArapTop(d) {
+    renderTopTable('arapTopCustomers', d.topCustomers || [], 'AR');
+    renderTopTable('arapTopSuppliers', d.topSuppliers || [], 'AP');
+}
+function renderTopTable(id, rows, side) {
+    let el = document.getElementById(id);
+    if (!el) return;
+    if (!rows || !rows.length) { el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text2);font-size:12px">No data</div>'; return; }
+    let html = '<table><thead><tr><th>#</th><th>Party</th><th class="r" style="text-align:right">Outstanding</th><th class="r" style="text-align:right">Overdue</th><th style="text-align:center">Status</th></tr></thead><tbody>';
+    rows.forEach((r, i) => {
+        let col = side === 'AR' ? '#1976d2' : '#d32f2f';
+        html += '<tr class="party-row" onclick="openArapDetail(\'' + escAttr(r.name) + '\',\'' + side + '\')">' +
+            '<td style="color:var(--text2)">' + (i + 1) + '</td>' +
+            '<td style="font-weight:600">' + esc(r.name) + '</td>' +
+            '<td class="r" style="text-align:right;font-weight:700;color:' + col + '">' + arapFmtMoney(r.outstanding) + '</td>' +
+            '<td class="r" style="text-align:right;color:var(--text2)">' + arapFmtMoney(r.overdue) + '</td>' +
+            '<td style="text-align:center"><span class="status-pill status-' + r.status + '">' + r.status + '</span></td></tr>';
+    });
+    html += '</tbody></table>';
+    el.innerHTML = html;
+}
+
+function renderArapNet(d) {
+    let netRec = arapIN(d.ar_total) - arapIN(d.ap_total);
+    let setTxt = (id, v, cls) => { let el = document.getElementById(id); if (!el) return; el.textContent = arapFmtMoney(v); if (cls) el.style.color = cls; };
+    setTxt('arapNetRec', d.ar_total, '#1976d2');
+    setTxt('arapNetPay', d.ap_total, '#d32f2f');
+    setTxt('arapNetPos', netRec, netRec >= 0 ? '#2e7d32' : '#d32f2f');
+}
+
+function renderArapTrend() {
+    let cv = document.getElementById('arapTrendChart');
+    if (!cv || !_arapData) return;
+    if (_arapTrendChart) _arapTrendChart.destroy();
+    let t = _arapData.trend || [];
+    let labels = t.map(x => { let m = x.month; let mm = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5, 7)]; return mm + " '" + m.slice(2, 4); });
+    let ctx = cv.getContext('2d');
+    _arapTrendChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Receivable', data: t.map(x => x.receivable), borderColor: '#1976d2', backgroundColor: 'rgba(25,118,210,.08)', fill: true, tension: .35, pointRadius: 3, borderWidth: 2 },
+                { label: 'Payable', data: t.map(x => x.payable), borderColor: '#d32f2f', backgroundColor: 'rgba(211,47,47,.08)', fill: true, tension: .35, pointRadius: 3, borderWidth: 2 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: { y: { beginAtZero: true, ticks: { callback: v => '₹' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v) } } }
         }
     });
-    let o4 = document.getElementById('arapKpiOverdue'); if (o4) o4.textContent = fmt(overdue);
-    let s4 = document.getElementById('arapKpiOverdueSec'); if (s4) s4.textContent = d.side + ' · 60+ days';
 }
-function renderArap(d) {
-    let body = document.getElementById('arapTableBody');
-    let subtitle = document.getElementById('arapSubtitle');
-    let view = d.side === 'AR' ? 'Receivables (Accounts Receivable)' : 'Payables (Accounts Payable)';
-    if (subtitle) subtitle.textContent = view + (d._search ? ' — filtered by "' + d._search + '"' : '') + ' · ' + d.count + ' parties';
+
+function _arapPartyRows(side) {
+    if (!_arapData) return [];
+    let list = side === 'AR' ? (_arapData.topCustomersCache || []) : (_arapData.topSuppliersCache || []);
+    if (list.length) return list;
+    if (side === 'AP') return _arapData.topSuppliers || [];
+    return _arapData.topCustomers || [];
+}
+
+function renderArapCounts(d) {
+    let rc = document.getElementById('arapRecCount'); if (rc) rc.textContent = '· ' + (d.topCustomers?.length || 0) + ' shown';
+    let pc = document.getElementById('arapPayCount'); if (pc) pc.textContent = '· ' + (d.topSuppliers?.length || 0) + ' shown';
+}
+
+function renderArapRecTable(bucket) {
+    let rows = _arapData?.allCustomers || _arapData?.topCustomers || [];
+    let body = document.getElementById('arapRecBody');
     if (!body) return;
-    let rows = d.rows || [];
-    if (!rows.length) { body.innerHTML = '<tr><td style="text-align:center;padding:24px;color:var(--text2)">No parties found.</td></tr>'; return; }
+    if (!rows.length) { body.innerHTML = '<tr><td style="text-align:center;padding:24px;color:var(--text2)">No receivables.</td></tr>'; return; }
+    let filtered = rows;
+    if (bucket) { let k = bucket === 'over180' ? 'over180' : bucket; filtered = rows.filter(r => arapIN((r.aging || {})[k]) > 0.005); }
+    if (!bucket && document.getElementById('arapAgeFilter') && document.getElementById('arapAgeFilter').value) {
+        let k = document.getElementById('arapAgeFilter').value; if (k) filtered = rows.filter(r => arapIN((r.aging || {})[k]) > 0.005);
+    }
+    if (!filtered.length) { body.innerHTML = '<tr><td style="text-align:center;padding:24px;color:var(--text2)">No parties in this bucket.</td></tr>'; return; }
     let html = '';
-    let fmt = v => (Math.abs(v)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    rows.forEach((r, i) => {
-        let positive = r.balance > 0;
-        let color = d.side === 'AR' ? (positive ? '#d32f2f' : '#1976d2') : (positive ? '#1976d2' : '#d32f2f');
-        let balTxt = '₹' + fmt(r.balance);
-        let last = r.last_date ? plFmtDate(r.last_date) : '—';
-        let state = r.state || '';
-        let gstin = r.gstn || '';
-        let a = r.aging || { current: 0, b30: 0, b60: 0, b90: 0, over90: 0 };
-        let cell = v => v === undefined ? '—' : plFmtPlain(v);
-        html += '<tr class="arap-row" style="cursor:pointer" onclick="openArapParty(\'' + escAttr(r.ledger) + '\')">' +
-            '<td style="font-weight:600">' + esc(r.ledger) + '</td>' +
-            '<td>' + esc(r.group) + '</td>' +
-            '<td class="r" style="text-align:right;font-weight:700;color:' + color + '">' + balTxt + '</td>' +
-            '<td class="r" style="text-align:right">' + r.lines + '</td>' +
-            '<td class="r" style="text-align:right">' + last + '</td>' +
-            '<td class="r" style="text-align:center">' + (positive ? cell(a.current) : '—') + '</td>' +
-            '<td class="r" style="text-align:center">' + (positive ? cell(a.b30) : '—') + '</td>' +
-            '<td class="r" style="text-align:center">' + (positive ? cell(a.b60) : '—') + '</td>' +
-            '<td class="r" style="text-align:center">' + (positive ? cell(a.b90) : '—') + '</td>' +
-            '<td class="r" style="text-align:center">' + (positive ? cell(a.over90) : '—') + '</td>' +
-            '<td style="font-size:11px">' + esc(state) + (gstin ? '<br>' + esc(gstin) : '') + '</td>' +
-            '</tr>';
+    filtered.forEach(r => {
+        html += '<tr style="cursor:pointer" onclick="openArapDetail(\'' + escAttr(r.name) + '\',\'AR\')">' +
+            '<td style="font-weight:600">' + esc(r.name) + '</td>' +
+            '<td>' + esc(r.group || '') + '</td>' +
+            '<td class="r" style="font-weight:700;color:#1976d2">' + arapFmtMoney(r.outstanding) + '</td>' +
+            '<td class="r" style="color:#d32f2f">' + arapFmtMoney(r.overdue) + '</td>' +
+            '<td class="r">' + (r.oldest_days ?? '—') + '</td>' +
+            '<td class="r">' + (r.last_pay_date ? plFmtDate(r.last_pay_date) : '—') + '</td>' +
+            '<td style="text-align:center"><span class="status-pill status-' + r.status + '">' + r.status + '</span></td>' +
+            '<td style="text-align:center"><span class="e-cell"><button class="kpi-action good" onclick="event.stopPropagation();openArapDetail(\'' + escAttr(r.name) + '\',\'AR\')">View</button><button class="kpi-action warn" onclick="event.stopPropagation();followUpAction(\'' + escAttr(r.name) + '\')">Follow-up</button></span></td></tr>';
     });
     body.innerHTML = html;
 }
-function escAttr(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;');
+
+function renderArapPayTable(bucket) {
+    let rows = _arapData?.allSuppliers || _arapData?.topSuppliers || [];
+    let body = document.getElementById('arapPayBody');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td style="text-align:center;padding:24px;color:var(--text2)">No payables.</td></tr>'; return; }
+    let filtered = rows;
+    if (bucket) { let k = bucket === 'over180' ? 'over180' : bucket; filtered = rows.filter(r => arapIN((r.aging || {})[k]) > 0.005); }
+    if (!bucket && document.getElementById('arapAgeFilter') && document.getElementById('arapAgeFilter').value) {
+        let k = document.getElementById('arapAgeFilter').value; if (k) filtered = rows.filter(r => arapIN((r.aging || {})[k]) > 0.005);
+    }
+    if (!filtered.length) { body.innerHTML = '<tr><td style="text-align:center;padding:24px;color:var(--text2)">No parties in this bucket.</td></tr>'; return; }
+    let html = '';
+    filtered.forEach(r => {
+        html += '<tr style="cursor:pointer" onclick="openArapDetail(\'' + escAttr(r.name) + '\',\'AP\')">' +
+            '<td style="font-weight:600">' + esc(r.name) + '</td>' +
+            '<td>' + esc(r.group || '') + '</td>' +
+            '<td class="r" style="font-weight:700;color:#d32f2f">' + arapFmtMoney(r.outstanding) + '</td>' +
+            '<td class="r" style="color:#1976d2">' + arapFmtMoney(r.overdue) + '</td>' +
+            '<td class="r">' + (r.oldest_days ?? '—') + '</td>' +
+            '<td class="r">' + (r.last_pay_date ? plFmtDate(r.last_pay_date) : '—') + '</td>' +
+            '<td style="text-align:center"><span class="status-pill status-' + r.status + '">' + r.status + '</span></td>' +
+            '<td style="text-align:center"><span class="e-cell"><button class="kpi-action good" onclick="event.stopPropagation();openArapDetail(\'' + escAttr(r.name) + '\',\'AP\')">View</button><button class="kpi-action warn" onclick="event.stopPropagation();schedulePayAction(\'' + escAttr(r.name) + '\')">Schedule</button></span></td></tr>';
+    });
+    body.innerHTML = html;
 }
-let _arapPartyOpen = false;
-function openArapParty(ledger) {
-    if (_arapPartyOpen) return;
-    _arapPartyOpen = true;
-    let overlay = document.createElement('div');
-    overlay.className = 'pl-slide-overlay';
-    overlay.style.zIndex = '1050';
-    overlay.onclick = function() { overlay.remove(); let p = document.getElementById('arapPartyPanel'); if (p) p.remove(); _arapPartyOpen = false; };
-    let panel = document.createElement('div');
-    panel.className = 'pl-slide';
-    panel.id = 'arapPartyPanel';
-    panel.style.zIndex = '1051';
-    panel.style.width = '680px';
-    panel.style.maxWidth = '96vw';
-    panel.innerHTML = '<div class="pl-slide-header"><div><h3 style="margin:0;font-size:15px;font-weight:700">' + esc(ledger) + '</h3><p id="arapPartySub" style="margin:2px 0 0 0;font-size:12px;color:var(--text2)">' + esc(_arapSide) + '</p></div><button class="pl-slide-close" onclick="document.getElementById(\'arapPartyPanel\').remove();document.querySelectorAll(\'.pl-slide-overlay\').forEach(o=>{if(o.style.zIndex===\'1050\')o.remove()});_arapPartyOpen=false;">✕</button></div><div class="pl-slide-body" id="arapPartyBody"><div style="padding:20px;text-align:center;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:8px">Loading transactions...</div></div></div>';
-    document.body.appendChild(overlay);
-    document.body.appendChild(panel);
-    requestAnimationFrame(() => { overlay.classList.remove('hidden'); panel.classList.remove('hidden'); });
-    renderArapParty(ledger, _arapSide);
+
+function renderArapFlow(d) {
+    let body = document.getElementById('arapFlowBody');
+    if (!body) return;
+    let ae = d.ar_expected || {}, pe = d.ap_expected || {};
+    let windows = [
+        ['Next 7 Days', arapIN(ae.e7), arapIN(pe.e7)],
+        ['8 - 15 Days', arapIN(ae.e15), arapIN(pe.e15)],
+        ['16 - 30 Days', arapIN(ae.e30), arapIN(pe.e30)],
+        ['31 - 60 Days', arapIN(ae.e60), arapIN(pe.e60)]
+    ];
+    let html = '';
+    windows.forEach(w => {
+        let net = w[1] + w[2];
+        html += '<tr>' +
+            '<td style="font-weight:600">' + w[0] + '</td>' +
+            '<td class="r ar-flow-in">' + arapFmtMoney(w[1]) + '</td>' +
+            '<td class="r ar-flow-out">' + arapFmtMoney(w[2]) + '</td>' +
+            '<td class="r" style="font-weight:700;color:' + (net >= 0 ? '#2e7d32' : '#d32f2f') + '">' + (net >= 0 ? '+' : '') + arapFmtMoney(net) + '</td></tr>';
+    });
+    let tot = [0, 1, 2, 3].reduce((s, i) => s + arapIN(ae['e' + [7, 15, 30, 60][i]]) + arapIN(pe['e' + [7, 15, 30, 60][i]]), 0);
+    let arTot = arapIN(ae.e7) + arapIN(ae.e15) + arapIN(ae.e30) + arapIN(ae.e60);
+    let peTot = arapIN(pe.e7) + arapIN(pe.e15) + arapIN(pe.e30) + arapIN(pe.e60);
+    let netTot = arTot + peTot;
+    html += '<tr style="border-top:2px solid var(--border)">' +
+        '<td style="font-weight:800">Total (60 days)</td>' +
+        '<td class="r ar-flow-in" style="font-weight:700">' + arapFmtMoney(arTot) + '</td>' +
+        '<td class="r ar-flow-out" style="font-weight:700">' + arapFmtMoney(peTot) + '</td>' +
+        '<td class="r" style="font-weight:800;color:' + (netTot >= 0 ? '#2e7d32' : '#d32f2f') + '">' + (netTot >= 0 ? '+' : '') + arapFmtMoney(netTot) + '</td></tr>';
+    body.innerHTML = html;
 }
-async function renderArapParty(ledger, side) {
-    let body = document.getElementById('arapPartyBody');
-    try {
-        let d = await (await fetch('/api/arap/party?ledger=' + encodeURIComponent(ledger) + '&side=' + side)).json();
-        if (!body) return;
-        if (d.error) { body.innerHTML = '<div style="padding:20px;color:var(--error)">' + esc(d.error) + '</div>'; return; }
-        let a = d.aging || {};
-        let fmt = v => (Math.abs(v)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        let amtCell = (v, baseColor, extra) => '<td style="text-align:right;font-weight:600;color:' + (Math.abs(v) > 0.01 ? baseColor : 'var(--text2)') + '"' + (extra || '') + '>₹' + fmt(v) + '</td>';
-        let html = '';
-        html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">';
-        html += '<div class="arap-chip" style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:130px"><div style="font-size:11px;color:var(--text2)">Outstanding</div><div style="font-size:16px;font-weight:800">₹' + fmt(d.balance) + '</div></div>';
-        let buckets = [['Current', a.current], ['0-30', a.b30], ['31-60', a.b60], ['61-90', a.b90], ['90+', a.over90]];
-        buckets.forEach(b => {
-            html += '<div class="arap-chip" style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:110px"><div style="font-size:11px;color:var(--text2)">' + b[0] + '</div><div style="font-size:15px;font-weight:700">₹' + fmt(b[1]) + '</div></div>';
-        });
-        html += '</div>';
-        html += '<div style="max-height:420px;overflow:auto"><table class="pl-table" style="font-size:12px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Vch No</th><th style="text-align:left">Vch Type</th><th class="r" style="text-align:right">Amount</th></tr></thead><tbody>';
-        (d.lines || []).forEach(l => {
-            let isSales = /sales/i.test(l.vch_type);
-            let col = side === 'AR' ? '#d32f2f' : '#1976d2';
-            html += '<tr class="arap-line" data-guid="' + escAttr(l.guid) + '"' + (isSales ? ' style="cursor:pointer"' : '') + ' onclick="' + (isSales ? "openPlVoucherDetail('" + escAttr(l.guid) + "')" : '') + '">' +
-                '<td>' + plFmtDate(l.date) + '</td>' +
-                '<td>' + esc(l.vch_no) + '</td>' +
-                '<td>' + esc(l.vch_type) + '</td>' +
-                '<td style="text-align:right;font-weight:600;color:' + col + '">₹' + fmt(l.amount) + '</td></tr>';
-        });
-        html += '</tbody></table></div>';
-        body.innerHTML = html;
-        let sub = document.getElementById('arapPartySub');
-        if (sub) sub.textContent = (side === 'AR' ? 'Accounts Receivable' : 'Accounts Payable') + ' · ' + d.lines.length + ' entries';
-    } catch (e) {
-        if (body) body.innerHTML = '<div style="padding:20px;color:var(--error)">Error: ' + esc(e.message) + '</div>';
+
+function renderArapActions(d) {
+    let fu = document.getElementById('arapFollowUps');
+    if (fu) {
+        let rows = d.followUps || [];
+        if (!rows.length) { fu.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text2);font-size:12px">No follow-ups needed</div>'; }
+        else fu.innerHTML = rows.map(r =>
+            '<div class="ar-action"><div><div class="a-main">' + esc(r.name) + '</div>' +
+            '<div class="a-sub">Outstanding ' + arapFmtMoney(r.outstanding) + ' · Overdue ' + arapFmtMoney(r.overdue) + ' · Oldest ' + (r.oldest_bill_days ?? 0) + 'd · Last pay ' + (r.last_payment ? plFmtDate(r.last_payment) : '—') + '</div>' +
+            '<div style="font-size:11px;margin-top:3px;color:#d32f2f">' + esc(r.action) + '</div></div>' +
+            '<button class="kpi-action warn" onclick="followUpAction(\'' + escAttr(r.name) + '\')">Follow up</button></div>').join('');
+    }
+    let pd = document.getElementById('arapPaymentsDue');
+    if (pd) {
+        let rows = d.paymentsDue || [];
+        if (!rows.length) { pd.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text2);font-size:12px">No payments due</div>'; }
+        else pd.innerHTML = rows.map(r => {
+            let pri = String(r.priority || 'Medium');
+            return '<div class="ar-action"><div><div class="a-main">' + esc(r.name) + '</div>' +
+                '<div class="a-sub">' + arapFmtMoney(r.outstanding) + ' · Due ' + (r.due_date ? plFmtDate(r.due_date) : '—') + ' · ' + (r.days_remaining >= 0 ? 'in ' + r.days_remaining + 'd' : (r.days_remaining * -1) + 'd overdue') + '</div></div>' +
+                '<button class="kpi-action warn" onclick="schedulePayAction(\'' + escAttr(r.name) + '\')">Schedule Payment</button></div>';
+        }).join('');
     }
 }
+
+// ── Detail popup (customer / supplier) ──────────
+function openArapDetail(ledger, side) {
+    let overlay = document.getElementById('arapDetailOverlay');
+    let panel = document.getElementById('arapDetailPanel');
+    if (!panel) return;
+    let cacheKey = side + '|' + ledger;
+    if (_arapCustCache[cacheKey]) { renderArapDetail(_arapCustCache[cacheKey]); showArapDetail(overlay, panel); return; }
+    panel.innerHTML = '<div class="pl-slide-header"><div><h3 style="margin:0;font-size:15px;font-weight:700">' + esc(ledger) + '</h3><p id="arapDetailSub" style="margin:2px 0 0 0;font-size:12px;color:var(--text2)">' + (side === 'AR' ? 'Customer · Accounts Receivable' : 'Supplier · Accounts Payable') + '</p></div><button class="pl-slide-close" onclick="closeArapDetail()">✕</button></div><div class="pl-slide-body"><div style="padding:20px;text-align:center;color:var(--text2)"><div class="spinner" style="margin:0 auto"></div><div style="margin-top:8px">Loading detail...</div></div></div>';
+    showArapDetail(overlay, panel);
+    fetch('/api/arap/customer?ledger=' + encodeURIComponent(ledger) + '&side=' + side)
+        .then(r => r.json())
+        .then(d => { _arapCustCache[cacheKey] = d; renderArapDetail(d); })
+        .catch(e => { let b = panel.querySelector('.pl-slide-body'); if (b) b.innerHTML = '<div style="padding:20px;color:var(--error)">Error: ' + esc(e.message) + '</div>'; });
+}
+function showArapDetail(overlay, panel) {
+    if (overlay) overlay.classList.remove('hidden');
+    if (panel) panel.classList.remove('hidden');
+}
+function closeArapDetail() {
+    let o = document.getElementById('arapDetailOverlay'); if (o) o.classList.add('hidden');
+    let p = document.getElementById('arapDetailPanel'); if (p) p.classList.add('hidden');
+}
+function renderArapDetail(d) {
+    let panel = document.getElementById('arapDetailPanel');
+    if (!panel) return;
+    let sub = document.getElementById('arapDetailSub');
+    if (sub) sub.textContent = (d.side === 'AR' ? 'Customer · Accounts Receivable' : 'Supplier · Accounts Payable');
+    let body = panel.querySelector('.pl-slide-body');
+    if (!body) return;
+    if (d.error) { body.innerHTML = '<div style="padding:20px;color:var(--error)">' + esc(d.error) + '</div>'; return; }
+    let m = d.meta || {};
+    let outCol = d.side === 'AR' ? '#1976d2' : '#d32f2f';
+    let html = '';
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--text2);margin-bottom:12px">' +
+        (m.state ? '<span>📍 ' + esc(m.state) + '</span>' : '') +
+        (m.mobile ? '<span>📞 ' + esc(m.mobile) + '</span>' : '') +
+        (m.email ? '<span>✉ ' + esc(m.email) + '</span>' : '') +
+        (m.gstn ? '<span>GSTIN ' + esc(m.gstn) + '</span>' : '') +
+        (m.group ? '<span>' + esc(m.group) + '</span>' : '') + '</div>';
+    html += '<div class="detail-kpis">' +
+        '<div class="detail-chip"><div class="dc-label">' + (d.side === 'AR' ? 'Total Billed' : 'Total Purchases') + '</div><div class="dc-val">' + arapFmtMoney(d.totalBilled ?? d.totalSales) + '</div></div>' +
+        '<div class="detail-chip"><div class="dc-label">' + (d.side === 'AR' ? 'Received' : 'Paid') + '</div><div class="dc-val" style="color:var(--text2)">' + arapFmtMoney(d.totalReceipts) + '</div></div>' +
+        '<div class="detail-chip"><div class="dc-label">Outstanding</div><div class="dc-val ' + (d.side === 'AR' ? 'pos' : 'pos') + '">' + arapFmtMoney(d.totalOutstanding) + '</div></div>' +
+        '<div class="detail-chip"><div class="dc-label">Overdue</div><div class="dc-val" style="color:#d32f2f">' + arapFmtMoney(d.overdue) + '</div></div>' +
+        '<div class="detail-chip"><div class="dc-label">Oldest (days)</div><div class="dc-val">' + (d.oldestDays ?? 0) + '</div></div>' +
+        '<div class="detail-chip"><div class="dc-label">Last ' + (d.side === 'AR' ? 'Payment' : 'Payment') + '</div><div class="dc-val">' + (d.lastPaymentDate ? plFmtDate(d.lastPaymentDate) : '—') + '</div></div>' +
+        '</div>';
+    let inv = d.invoices || [];
+    if (!inv.length) { html += '<div style="padding:16px;text-align:center;color:var(--text2);font-size:12px">No outstanding invoice lines.</div>'; }
+    else {
+        html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:13px">Invoice-wise Outstanding (' + inv.length + ')</b><span style="font-size:11px;color:var(--text2)">Click a row for voucher detail</span></div>';
+        html += '<div style="max-height:420px;overflow:auto"><table class="pl-table" style="font-size:12px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Vch No</th><th style="text-align:left">Type</th><th class="r">Amount</th><th style="text-align:center">Age</th><th style="text-align:center">Status</th></tr></thead><tbody>';
+        inv.forEach(x => {
+            html += '<tr style="cursor:pointer" onclick="openPlVoucherDetail(\'' + escAttr(x.guid) + '\')">' +
+                '<td>' + plFmtDate(x.invoice_date) + '</td>' +
+                '<td>' + esc(x.invoice_no) + '</td>' +
+                '<td>' + esc(x.vch_type) + '</td>' +
+                '<td class="r" style="font-weight:700;color:' + outCol + '">' + arapFmtMoney(x.amount) + '</td>' +
+                '<td style="text-align:center">' + x.age + '</td>' +
+                '<td style="text-align:center"><span class="status-pill status-' + (x.status === 'Current' ? 'Healthy' : x.status === 'Due Soon' ? 'DueSoon' : x.status === 'Overdue' ? 'Overdue' : 'Critical') + '">' + x.status + '</span></td></tr>';
+        });
+        html += '</tbody></table></div>';
+    }
+    body.innerHTML = html;
+}
+
+// ── Action helper modals ─────────────────────
+function followUpAction(name) {
+    let msg = buildActionModal('Follow Up', name, 'Customer', 'Send a follow-up reminder to ' + name + ' for payment of outstanding dues. Suggested template: \n\n"Dear ' + name + ', this is a reminder of your outstanding payment. Kindly arrange to clear the dues. Thank you."', ['Send Email', 'Call', 'Snooze', 'Mark Done']);
+    showActionModal(msg, name);
+}
+function schedulePayAction(name) {
+    let msg = buildActionModal('Schedule Payment', name, 'Supplier', 'Schedule a payment to supplier ' + name + '. Enter amount and select payment date to track in the payment plan.', ['Pay Now', 'Schedule', 'Notify Again']);
+    showActionModal(msg, name);
+}
+function buildActionModal(title, name, kind, note, buttons) {
+    let btns = (buttons || []).map(b => '<button class="kpi-action" onclick="closeActionModal()">' + b + '</button>').join(' ');
+    return '<div class="pl-slide-header"><div><h3 style="margin:0;font-size:15px;font-weight:700">' + title + ' · ' + esc(name) + '</h3><p style="margin:2px 0 0 0;font-size:12px;color:var(--text2)">' + kind + '</p></div><button class="pl-slide-close" onclick="closeActionModal()">✕</button></div>' +
+        '<div class="pl-slide-body"><div style="font-size:13px;color:var(--text2);white-space:pre-wrap;margin-bottom:12px">' + esc(note) + '</div>' +
+        '<div style="font-size:12px;color:var(--text2);margin-bottom:8px">This action is a demo placeholder. In production it would trigger an email / payment workflow.</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">' + btns + '</div></div>';
+}
+function showActionModal(html, name) {
+    let panel = document.getElementById('arapDetailPanel');
+    if (!panel) return;
+    panel.innerHTML = html;
+    panel.classList.remove('hidden');
+    let ov = document.getElementById('arapDetailOverlay');
+    if (ov) ov.classList.remove('hidden');
+}
+function closeActionModal() { closeArapDetail(); }
+
+// ── Export helpers for the restart button ────
+function exportArapCurrent() {
+    if (!_arapData) { loadArapOverview(true); return; }
+    pageExport('arap', 'excel');
+}
+
 
 function plFmt(v) {
     if (v === null || v === undefined) return '<span class="pl-neg">—</span>';
@@ -9351,18 +9812,37 @@ async function pageExportExcel(page) {
             break;
         }
         case 'arap': {
-            let side = _arapSide === 'AR' ? 'Receivables (AR)' : 'Payables (AP)';
+            let d = _arapData || {};
             let kpis = [
                 ['Metric', 'Value'],
-                ['Type', side],
-                ['Total Receivables', document.getElementById('arapKpiReceivable')?.textContent || ''],
-                ['Total Payables', document.getElementById('arapKpiPayable')?.textContent || ''],
-                ['Parties With Balance', document.getElementById('arapKpiCount')?.textContent || ''],
-                ['Overdue (>60 days)', document.getElementById('arapKpiOverdue')?.textContent || '']
+                ['Type', 'AR / AP Overview'],
+                ['Total Receivables', arapFmtMoney(d.ar_total)],
+                ['Overdue Receivable', arapFmtMoney(d.ar_overdue)],
+                ['Total Payables', arapFmtMoney(d.ap_total)],
+                ['Overdue Payable', arapFmtMoney(d.ap_overdue)],
+                ['Net Position', arapFmtMoney((d.ar_total || 0) - (d.ap_total || 0))]
             ];
             addSheetWithMeta(wb, 'AR/AP Summary', kpis, period);
-            let tbl = tableToAOA(document.getElementById('arapTable'));
-            if (tbl.length) addSheetWithMeta(wb, side, tbl, period);
+            if ((d.allCustomers || []).length) {
+                let rows = [['Party', 'Group', 'Outstanding', 'Overdue', 'Oldest (days)', 'Last Payment', 'Status']].concat(
+                    (d.allCustomers || []).map(r => [r.name, r.group || '', arapIN(r.outstanding), arapIN(r.overdue), r.oldest_days || 0, r.last_pay_date ? plFmtDate(r.last_pay_date) : '', r.status])
+                );
+                addSheetWithMeta(wb, 'Receivables', rows, period);
+            }
+            if ((d.allSuppliers || []).length) {
+                let rows = [['Party', 'Group', 'Outstanding', 'Overdue', 'Oldest (days)', 'Last Payment', 'Status']].concat(
+                    (d.allSuppliers || []).map(r => [r.name, r.group || '', arapIN(r.outstanding), arapIN(r.overdue), r.oldest_days || 0, r.last_pay_date ? plFmtDate(r.last_pay_date) : '', r.status])
+                );
+                addSheetWithMeta(wb, 'Payables', rows, period);
+            }
+            let flow = d.ar_expected || {}, pe = d.ap_expected || {};
+            let flowRows = [['Window', 'Recv', 'Pay', 'Net']].concat([
+                ['Next 7 Days', arapIN(flow.e7), arapIN(pe.e7), arapIN(flow.e7) + arapIN(pe.e7)],
+                ['8-15 Days', arapIN(flow.e15), arapIN(pe.e15), arapIN(flow.e15) + arapIN(pe.e15)],
+                ['16-30 Days', arapIN(flow.e30), arapIN(pe.e30), arapIN(flow.e30) + arapIN(pe.e30)],
+                ['31-60 Days', arapIN(flow.e60), arapIN(pe.e60), arapIN(flow.e60) + arapIN(pe.e60)]
+            ]);
+            addSheetWithMeta(wb, 'Cash Flow', flowRows, period);
             break;
         }
         case 'stock-upload': {

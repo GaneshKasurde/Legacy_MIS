@@ -3652,6 +3652,208 @@ app.get('/api/arap/party', async (req, res) => {
     } catch (e) { console.error('arap party err', e.stack); res.json({ error: e.message, lines: [], balance: 0 }); }
 });
 
+// === AR/AP Overview (full dashboard) ===
+function arapAgeBuckets(rows) {
+    let b = { notDue: 0, b30: 0, b60: 0, b90: 0, b180: 0, over180: 0 };
+    rows.forEach(x => {
+        b.notDue += x.age_nd; b.b30 += x.age_b30; b.b60 += x.age_b60; b.b90 += x.age_b90;
+        b.b180 += x.age_b180; b.over180 += x.age_180;
+    });
+    return b;
+}
+function arapExpected(rows, isPayable) {
+    // heuristic split of ageing into cash-flow windows
+    let e7 = 0, e15 = 0, e30 = 0, e60 = 0;
+    rows.forEach(x => {
+        e7 += x.age_nd;
+        e7 += x.age_b30 * 0.20;
+        e15 += x.age_b30 * 0.30;
+        e30 += x.age_b30 * 0.50;
+        e30 += x.age_b60 * 0.30;
+        e60 += x.age_b60 * 0.40;
+        e60 += x.age_b90 * 0.40;
+        e60 += x.age_b180 * 0.20;
+    });
+    if (isPayable) { e7 = -e7; e15 = -e15; e30 = -e30; e60 = -e60; }
+    return { e7: +e7.toFixed(2), e15: +e15.toFixed(2), e30: +e30.toFixed(2), e60: +e60.toFixed(2) };
+}
+function fifoAge(partyLines, todayMs, side) {
+    // AR (debtors): invoices owed recorded negative, receipts positive -> outstanding = -sum (when net<0)
+    // AP (creditors): purchases recorded positive, payments negative -> outstanding = sum (when net>0)
+    let isAR = side === 'AR';
+    let inv = partyLines.filter(l => isAR ? l.amount < 0 : l.amount > 0)
+        .sort((a, b) => new Date(a.date) - new Date(b.date))
+        .map(l => ({ date: l.date, amt: Math.abs(l.amount) }));
+    let paySum = partyLines.filter(l => isAR ? l.amount > 0 : l.amount < 0).reduce((s, l) => s + Math.abs(l.amount), 0);
+    for (let o of inv) {
+        let take = Math.min(o.amt, paySum);
+        o.amt -= take; paySum -= take;
+        if (paySum <= 0.005) break;
+    }
+    let buckets = { notDue: 0, b30: 0, b60: 0, b90: 0, b180: 0, over180: 0 };
+    let oldestDays = 0;
+    inv.forEach(o => {
+        if (o.amt <= 0.005) return;
+        let days = Math.max(0, Math.round((todayMs - new Date(o.date).getTime()) / 86400000));
+        if (days > oldestDays) oldestDays = days;
+        if (days <= 0) buckets.notDue += o.amt;
+        else if (days <= 30) buckets.b30 += o.amt;
+        else if (days <= 60) buckets.b60 += o.amt;
+        else if (days <= 90) buckets.b90 += o.amt;
+        else if (days <= 180) buckets.b180 += o.amt;
+        else buckets.over180 += o.amt;
+    });
+    return { buckets, oldestDays };
+}
+app.get('/api/arap/overview', async (req, res) => {
+    try {
+        let qq = quote;
+        let { from, to, customer, supplier } = req.query;
+        let dateFilter = '';
+        if (from) dateFilter += " AND v.date >= " + qq(from);
+        if (to) dateFilter += " AND v.date <= " + qq(to);
+        let custFilter = customer ? " AND a.ledger LIKE " + qq('%' + customer + '%') : '';
+        let suppFilter = supplier ? " AND a.ledger LIKE " + qq('%' + supplier + '%') : '';
+        let whereAR = " AND (" + AR_IS_REC + ")";
+        let whereAP = " AND m.parent IN (" + AP_CREDITOR + ")";
+        let lineCols = "m.mailing_state state, m.mailing_address addr, COALESCE(m.email,'') email, COALESCE(m.mobile,'') mobile, COALESCE(m.gstn,'') gstn";
+        let lineSQL = (where) => "SELECT a.ledger, m.parent grp, " + lineCols + ", v.date, a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger WHERE 1=1 " + where + dateFilter;
+        let arLines = (await query(lineSQL(whereAR) + (customer ? " AND a.ledger LIKE " + qq('%' + customer + '%') : ''))).data || [];
+        let apLines = (await query(lineSQL(whereAP) + (supplier ? " AND a.ledger LIKE " + qq('%' + supplier + '%') : ''))).data || [];
+        let todayMs = Date.now();
+        let groupBy = (lines, side) => {
+            let isAR = side === 'AR';
+            let map = {};
+            lines.forEach(l => {
+                if (!map[l.ledger]) map[l.ledger] = { ledger: l.ledger, grp: l.grp, state: l.state, addr: l.addr, email: l.email, mobile: l.mobile, gstn: l.gstn, lines: [] };
+                map[l.ledger].lines.push({ date: l.date, amount: +l.amount });
+            });
+            let out = [];
+            for (let k in map) {
+                let p = map[k];
+                let net = p.lines.reduce((s, l) => s + l.amount, 0);
+                let outstanding = isAR ? Math.max(0, -net) : Math.max(0, net);
+                let gross = v => { if (isAR) return v > 0 ? v : 0; return v > 0 ? v : 0; };
+                let totalIn = p.lines.filter(l => isAR ? l.amount < 0 : l.amount > 0).reduce((s, l) => s + Math.abs(l.amount), 0);
+                let totalOut = p.lines.filter(l => isAR ? l.amount > 0 : l.amount < 0).reduce((s, l) => s + Math.abs(l.amount), 0);
+                let lastDate = p.lines.length ? p.lines.map(l => l.date).sort((a, b) => new Date(b) - new Date(a))[0] : null;
+                let lastPay = p.lines.filter(l => isAR ? l.amount > 0 : l.amount < 0).map(l => l.date).sort((a, b) => new Date(b) - new Date(a))[0] || null;
+                let { buckets, oldestDays } = fifoAge(p.lines, todayMs, side);
+                out.push({
+                    ledger: p.ledger, grp: p.grp, state: p.state, addr: p.addr, email: p.email, mobile: p.mobile, gstn: p.gstn,
+                    bal: +net.toFixed(2), outstanding: +outstanding.toFixed(2),
+                    total_in: +totalIn.toFixed(2), total_out: +totalOut.toFixed(2),
+                    linecnt: p.lines.length, last_date: lastDate, last_pay_date: lastPay, oldest_days: oldestDays,
+                    age_nd: +buckets.notDue.toFixed(2), age_b30: +buckets.b30.toFixed(2), age_b60: +buckets.b60.toFixed(2),
+                    age_b90: +buckets.b90.toFixed(2), age_b180: +buckets.b180.toFixed(2), age_180: +buckets.over180.toFixed(2)
+                });
+            }
+            return out;
+        };
+        let arRows = groupBy(arLines, 'AR');
+        let apRows = groupBy(apLines, 'AP');
+
+        let fmt2 = n => +(+n).toFixed(2);
+        let arBuckets = arapAgeBuckets(arRows);
+        let apBuckets = arapAgeBuckets(apRows);
+        let arTotal = arRows.reduce((s, r) => s + r.outstanding, 0);
+        let apTotal = apRows.reduce((s, r) => s + r.outstanding, 0);
+        let arOverdue = arRows.reduce((s, r) => s + (r.age_b60 + r.age_b90 + r.age_b180 + r.age_180), 0);
+        let apOverdue = apRows.reduce((s, r) => s + (r.age_b60 + r.age_b90 + r.age_b180 + r.age_180), 0);
+        let arOverdueCount = arRows.filter(r => (r.age_b60 + r.age_b90 + r.age_b180 + r.age_180) > 0.005).length;
+        let apOverdueCount = apRows.filter(r => (r.age_b60 + r.age_b90 + r.age_b180 + r.age_180) > 0.005).length;
+        let arExp = arapExpected(arRows, false);
+        let apExp = arapExpected(apRows, true);
+
+        let rankParty = (sideRows, side, topN) => {
+            let out = sideRows.filter(r => r.outstanding > 0.005).map(r => {
+                let overdue = r.age_b60 + r.age_b90 + r.age_b180 + r.age_180;
+                let status = 'Healthy';
+                if (overdue > 0.005 && r.oldest_days <= 60) status = 'Due Soon';
+                else if (r.oldest_days > 180) status = 'Critical';
+                else if (r.oldest_days > 60) status = 'Overdue';
+                return {
+                    name: r.ledger, group: r.grp, state: r.state, email: r.email, mobile: r.mobile, gstn: r.gstn,
+                    outstanding: r.outstanding, total_in: r.total_in, total_out: r.total_out,
+                    overdue: fmt2(overdue), last_pay_date: r.last_pay_date, last_date: r.last_date,
+                    oldest_days: r.oldest_days, status, side,
+                    aging: { notDue: r.age_nd, b30: r.age_b30, b60: r.age_b60, b90: r.age_b90, b180: r.age_b180, over180: r.age_180 }
+                };
+            });
+            let sorted = out.sort((a, b) => b.outstanding - a.outstanding);
+            return { all: sorted, top: sorted.slice(0, topN) };
+        };
+        let _c = rankParty(arRows, 'AR', 10);
+        let _s = rankParty(apRows, 'AP', 10);
+        let allCustomers = _c.all, topCustomers = _c.top;
+        let allSuppliers = _s.all, topSuppliers = _s.top;
+
+        // Trend: last 6 months receivable vs payable (net monthly)
+        let trendQ = "SELECT DATE_FORMAT(v.date,'%Y-%m') ym, " +
+            "SUM(CASE WHEN m.parent IN (" + AR_DEBTOR + ") OR m.parent LIKE '% Debtors' THEN a.amount ELSE 0 END) rec, " +
+            "SUM(CASE WHEN m.parent IN (" + AP_CREDITOR + ") THEN a.amount ELSE 0 END) pay " +
+            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger " +
+            "WHERE v.date >= DATE_SUB(CURDATE(), INTERVAL 7 MONTH) GROUP BY ym ORDER BY ym";
+        let trendRows = await query(trendQ);
+        let trend = (trendRows.data || []).map(x => ({ month: x.ym, receivable: fmt2(-Math.min(0, +x.rec)), payable: fmt2(Math.max(0, +x.pay)) }));
+
+        // Action center: follow-ups (overdue/high), payments due
+        let followUps = topCustomers.filter(r => r.overdue > 0.005).map(r => {
+            let action = 'Follow up for payment';
+            if (r.oldest_days > 90) action = 'Escalate / legal notice';
+            else if (r.overdue > r.outstanding * 0.5) action = 'Urgent collection call';
+            return { name: r.name, outstanding: r.outstanding, overdue: r.overdue, oldest_bill_days: r.oldest_days, last_payment: r.last_pay_date, action };
+        });
+        let paymentsDue = topSuppliers.map(r => {
+            let due = 'Overdue';
+            let priority = 'High';
+            let daysRemaining = r.overdue > 0.005 ? -r.oldest_days : Math.max(0, 15 - r.oldest_days);
+            if (r.overdue <= 0.005) { due = 'Due soon'; priority = 'Medium'; }
+            return { name: r.name, outstanding: r.outstanding, due_date: r.last_date, days_remaining: daysRemaining, priority, overdue: r.overdue };
+        });
+
+        res.json({
+            ar_buckets: arBuckets, ap_buckets: apBuckets,
+            ar_total: fmt2(arTotal), ap_total: fmt2(apTotal),
+            ar_count: arRows.filter(r => r.outstanding > 0.005).length, ap_count: apRows.filter(r => r.outstanding > 0.005).length,
+            ar_overdue: fmt2(arOverdue), ap_overdue: fmt2(apOverdue),
+            ar_overdue_count: arOverdueCount, ap_overdue_count: apOverdueCount,
+            ar_expected: arExp, ap_expected: apExp,
+            topCustomers, topSuppliers, allCustomers, allSuppliers, trend, followUps, paymentsDue
+        });
+    } catch (e) { console.error('arap overview err', e.stack); res.json({ error: e.message }); }
+});
+
+// Customer detail with invoice-wise outstanding
+app.get('/api/arap/customer', async (req, res) => {
+    try {
+        let { ledger, side } = req.query;
+        let isAR = side !== 'AP';
+        if (!ledger) return res.json({ error: 'ledger required' });
+        let qq = quote;
+        let m = await query("SELECT name, parent, mailing_address addr, mailing_state state, COALESCE(mobile,'') mobile, COALESCE(email,'') email, COALESCE(gstn,'') gstn FROM mst_ledger WHERE name=" + qq(ledger) + " LIMIT 1");
+        let meta = (m.data || [])[0] || {};
+        let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, a.amount, a.ledger FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid WHERE a.ledger=" + qq(ledger) + " ORDER BY v.date");
+        let today = new Date().toISOString().slice(0, 10);
+        let lines = (r.data || []).map(x => ({ ...x, amount: +x.amount }));
+        let isInvoice = l => isAR ? l.amount < 0 : l.amount > 0;
+        let invoices = lines.filter(isInvoice).map(x => {
+            let days = Math.max(0, Math.round((new Date(today) - new Date(x.date)) / 86400000));
+            let age = days <= 0 ? 'Not Due' : (days <= 30 ? '0-30' : (days <= 60 ? '31-60' : (days <= 90 ? '61-90' : (days <= 180 ? '91-180' : '180+'))));
+            let status = days <= 30 ? 'Current' : (days <= 60 ? 'Due Soon' : (days <= 90 ? 'Overdue' : 'Critical'));
+            return { guid: x.guid, invoice_no: x.vch_no, invoice_date: x.date, vch_type: x.voucher_type, amount: Math.abs(x.amount), age, status, days };
+        });
+        let totalBilled = invoices.reduce((s, i) => s + i.amount, 0);
+        let receipts = lines.filter(l => !isInvoice(l)).reduce((s, x) => s + Math.abs(x.amount), 0);
+        let lastPay = lines.filter(l => !isInvoice(l)).pop();
+        let net = lines.reduce((s, x) => s + x.amount, 0);
+        let totalOutstanding = isAR ? Math.max(0, -net) : Math.max(0, net);
+        let overdue = invoices.filter(i => i.days > 30).reduce((s, i) => s + i.amount, 0);
+        let oldestDays = invoices.length ? Math.max(...invoices.map(i => i.days)) : 0;
+        res.json({ customer: meta.name || ledger, side, meta, invoices, totalBilled: +totalBilled.toFixed(2), totalReceipts: +receipts.toFixed(2), totalOutstanding: +totalOutstanding.toFixed(2), overdue: +overdue.toFixed(2), oldestDays, lastPaymentDate: lastPay ? lastPay.date : null, creditLimit: null, availableCredit: null, avgPaymentDays: null });
+    } catch (e) { console.error('arap customer err', e.stack); res.json({ error: e.message }); }
+});
+
 app.get('/api/direct-income-monthwise', async (req, res) => {
     try {
         let { from, to } = req.query;
