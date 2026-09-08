@@ -4385,6 +4385,7 @@ const imagePrefixToModel = {
     'continental_gt_650': 'Continental GT 650',
     'goan_classic_350': 'Goan Classic 350',
     'guerrilla_450': 'Guerrilla 450',
+    'himalayan_440': 'Himalayan',
     'himalayan': 'Himalayan',
     'hunter_350': 'Hunter 350',
     'interceptor_bear_650': 'Interceptor Bear 650',
@@ -4413,21 +4414,26 @@ function scanCatalogue() {
             let modelName = null;
             let variantName = null;
 
+            // Normalize: lowercase + treat underscores/spaces uniformly, so both
+            // "bullet_350_x", "Bullet 350 X" and "himalayan Kaza Brown" all map.
+            let norm = cleanName.toLowerCase().replace(/[_\s]+/g, '_');
+
             // Try underscore prefix matching (e.g. bullet_350_battalion_black)
             for (let prefix of sortedPrefixes) {
-                if (cleanName === prefix || cleanName.startsWith(prefix + '_')) {
+                if (norm === prefix || norm.startsWith(prefix + '_')) {
                     modelName = imagePrefixToModel[prefix];
-                    let rest = cleanName.slice(prefix.length).replace(/^_+/, '');
-                    variantName = rest.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                    let rest = norm.slice(prefix.length).replace(/^_+/, '');
+                    variantName = rest.split('_').filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
                     break;
                 }
             }
 
             // Try space-format matching (e.g. "Interceptor 650 Barcelona")
             if (!modelName) {
-                let spaceName = cleanName.replace(/_/g, ' ');
+                let spaceName = norm.replace(/_/g, ' ');
                 for (let display of sortedDisplayNames) {
-                    if (spaceName === display || spaceName.startsWith(display + ' ')) {
+                    let dn = display.toLowerCase();
+                    if (spaceName === dn || spaceName.startsWith(dn + ' ')) {
                         modelName = display;
                         variantName = spaceName.slice(display.length).trim().replace(/\b\w/g, c => c.toUpperCase());
                         break;
@@ -4440,6 +4446,18 @@ function scanCatalogue() {
             if (!(modelName in modelIndex)) {
                 modelIndex[modelName] = { name: modelName, variants: [], gallery: [] };
                 models.push(modelIndex[modelName]);
+            }
+            let existing = modelIndex[modelName].variants.find(v => v.name === variantName);
+            if (existing) {
+                // Duplicate display name: keep the processed (-removebg-preview)
+                // image, otherwise the first occurrence wins (deterministic order).
+                let isProcessed = /-removebg-preview$/i.test(path.parse(f.name).name);
+                let existingProcessed = /-removebg-preview\.[a-z0-9]+$/i.test(existing.studio);
+                if (isProcessed && !existingProcessed) {
+                    existing.studio = '/images/' + encodeURIComponent(f.name);
+                    existing.swatch = null;
+                }
+                continue;
             }
             modelIndex[modelName].variants.push({
                 name: variantName,

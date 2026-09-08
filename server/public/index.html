@@ -4557,7 +4557,7 @@ function getSalesPeriod() {
     let ly = last.split('-')[0], lm = last.split('-')[1];
     return { from: fy + '-' + fm + '-01', to: ly + '-' + lm + '-' + String(new Date(+ly, +lm, 0).getDate()).padStart(2,'0') };
 }
-let _sdHeroChart = null, _sdHeroIndex = 0, _sdVehicles = [], _sdGpMap = {}, _sdHeroGen = 0;
+let _sdHeroChart = null, _sdHeroIndex = 0, _sdVehicles = [], _sdGpMap = {}, _sdHeroGen = 0, _sdVisible = [];
 let _sdModelBarChart = null;
 function loadSalesTop() {
     document.getElementById('salesSubtitle').textContent = 'Sales Dashboard';
@@ -4584,6 +4584,7 @@ function sdLoadDashboard() {
         _salesUnmatched = mapData.unmatched || [];
         _salesCatalogue = catData.models || [];
         _sdVehicles = _salesVehiclesData;
+        _sdVisible = _sdVehicles;
 
         // GP from profitability tables (same +710/unit adjustment as the table)
         _sdGpMap = {};
@@ -4916,13 +4917,15 @@ function sdRenderRankings(data) {
     let fmt = v => '\u20B9' + Math.round(v).toLocaleString('en-IN');
     let total = data.reduce((s, v) => s + v.sales_val, 0);
     body.innerHTML = data.map((v, i) => {
+        let fullIdx = _sdVehicles.indexOf(v);
+        if (fullIdx < 0) fullIdx = i;
         let rank = i < 3 ? ['rank-gold','rank-silver','rank-bronze'][i] : '';
         let badge = i < 3 ? ['🥇','🥈','🥉'][i] : (i + 1);
         let pct = total > 0 ? ((v.sales_val / total) * 100) : 0;
         let gpInfo = (_sdGpMap || {})[v.name] || { gp: 0, gp_pct: 0 };
         let margin = gpInfo.gp_pct;
         let marginClass = margin >= 0 ? 'sd-badge-up' : 'sd-badge-down';
-        return '<tr class="sd-v-row" onclick="sdShowHero(' + i + ')" style="cursor:pointer" data-idx="' + i + '">' +
+        return '<tr class="sd-v-row" onclick="sdShowHero(' + fullIdx + ')" style="cursor:pointer" data-idx="' + fullIdx + '">' +
             '<td><span class="rank-badge ' + rank + '">' + badge + '</span></td>' +
             '<td style="font-weight:500">' + esc(v.name) + '</td>' +
             '<td class="r">' + Math.round(v.sales_qty) + '</td>' +
@@ -4933,7 +4936,18 @@ function sdRenderRankings(data) {
 function sdFilterRankings() {
     let q = (document.getElementById('sdRankSearch').value || '').toLowerCase();
     let filtered = q ? _sdVehicles.filter(v => v.name.toLowerCase().includes(q)) : _sdVehicles;
+    _sdVisible = filtered;
     sdRenderRankings(filtered);
+    if (!filtered.length) return;
+    let sel = _sdVehicles[_sdHeroIndex];
+    if (sel && filtered.indexOf(sel) >= 0) {
+        document.querySelectorAll('.sd-v-row').forEach(r => r.style.background = '');
+        let row = document.querySelector('[data-idx="' + _sdHeroIndex + '"]');
+        if (row) row.style.background = '#FFF5F5';
+        return;
+    }
+    let firstIdx = _sdVehicles.indexOf(filtered[0]);
+    sdShowHero(firstIdx >= 0 ? firstIdx : 0);
 }
 function sdShowHero(idx) {
     _sdHeroIndex = idx;
@@ -5042,8 +5056,26 @@ function sdDrawShadow() {
 function sdClearShadow() {
     document.getElementById('sdHeroShadow').classList.remove('sd-visible');
 }
-function sdHeroPrev() { let n = _sdHeroIndex > 0 ? _sdHeroIndex - 1 : _sdVehicles.length - 1; sdShowHero(n); }
-function sdHeroNext() { let n = _sdHeroIndex < _sdVehicles.length - 1 ? _sdHeroIndex + 1 : 0; sdShowHero(n); }
+function sdHeroPrev() {
+    let list = _sdVisible && _sdVisible.length ? _sdVisible : _sdVehicles;
+    if (!list.length) return;
+    let cur = _sdVehicles[_sdHeroIndex];
+    let ci = cur ? list.indexOf(cur) : -1;
+    let n = ci > 0 ? ci - 1 : list.length - 1;
+    let v = list[n];
+    let fullIdx = v ? _sdVehicles.indexOf(v) : -1;
+    sdShowHero(fullIdx >= 0 ? fullIdx : 0);
+}
+function sdHeroNext() {
+    let list = _sdVisible && _sdVisible.length ? _sdVisible : _sdVehicles;
+    if (!list.length) return;
+    let cur = _sdVehicles[_sdHeroIndex];
+    let ci = cur ? list.indexOf(cur) : -1;
+    let n = ci < list.length - 1 ? ci + 1 : 0;
+    let v = list[n];
+    let fullIdx = v ? _sdVehicles.indexOf(v) : -1;
+    sdShowHero(fullIdx >= 0 ? fullIdx : 0);
+}
 function sdExpandHero() {
     let v = _sdVehicles[_sdHeroIndex];
     if (!v) return;
