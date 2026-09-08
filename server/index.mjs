@@ -6205,6 +6205,175 @@ app.get('/api/booking-analysis', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ── Booking Monthwise Pipeline API (new preview) ─────────────────
+app.get('/api/booking-monthwise', async (req, res) => {
+    try {
+        const p = await getPool();
+        if (!p) return res.json({ error: 'No database' });
+        const [rows] = await p.query('SELECT id, row_index, headers_json, row_data, filename, uploaded_at FROM uploaded_bookings ORDER BY id');
+        if (!rows || rows.length === 0) return res.json({ error: 'No booking data found' });
+        const parseJSON = (v) => { if (!v) return {}; try { return typeof v === 'string' ? JSON.parse(v) : (typeof v === 'object' ? v : {}); } catch { return {}; } };
+        const parsed = rows.map(r => ({ _id: r.id, _filename: r.filename, ...parseJSON(r.row_data) }));
+        function excelSerialToDate(serial) { if (typeof serial !== 'number' || serial < 1) return null; let d = new Date((serial - 25569) * 86400000); return isNaN(d.getTime()) ? null : d; }
+        function parseBookingDate(v) { if (v === null || v === undefined) return null; if (typeof v === 'number') return excelSerialToDate(v); let s = String(v).trim(); if (!s || s === '0' || s.includes('1900')) return null; let d = new Date(s); return isNaN(d.getTime()) ? null : d; }
+        function normStatus(v) { if (!v) return ''; return String(v).trim().toLowerCase(); }
+        function fmtYM(d) { return d.toISOString().slice(0,7); }
+        function ymToDate(ym) { let [y,m]=ym.split('-').map(Number); return new Date(y, m-1, 1); }
+        function monthEndDate(ym){ let [y,m]=ym.split('-').map(Number); return new Date(y, m, 0); }
+        function addMonths(ym, delta){ let [y,m]=ym.split('-').map(Number); let d=new Date(y, m-1+delta, 1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+        const openSet = new Set(['open','open-inactive','open-onorder','open-postponed','']);
+        const isOpenStatus = (s)=> openSet.has(s);
+        // collect all booking months for selector
+        const allBookingMonthsSet = new Set();
+        parsed.forEach(r=>{ let bd=parseBookingDate(r.BookingDate); if(bd) allBookingMonthsSet.add(fmtYM(bd)); });
+        const allBookingMonths = [...allBookingMonthsSet].sort();
+        const todayYM = new Date().toISOString().slice(0,7);
+        let selectedMonth = req.query.month ? String(req.query.month).trim() : todayYM;
+        if (!/^\d{4}-\d{2}$/.test(selectedMonth)) selectedMonth = todayYM;
+        if (!allBookingMonths.includes(selectedMonth)) {
+            // if current month not in data, keep it (show 0 new) but ensure trend can be built
+            // add to set for selector if not exists and <= today
+        }
+        // For selector, merge allBookingMonths + selectedMonth + last 12 months for completeness
+        const monthsAvailable = [...new Set([...allBookingMonths, selectedMonth])].sort();
+        // helpers to compute pipeline for a given month (snapshot as-of-now, matching screenshot: pool = pending from before + new)
+        function computePipeline(ym){
+            const me = monthEndDate(ym);
+            let newBookings=0, brought=0, delivered=0, billed=0, cancelled=0;
+            // new = BookingDate in month
+            parsed.forEach(r=>{
+                const booked = parseBookingDate(r.BookingDate);
+                if (booked && fmtYM(booked)===ym) newBookings++;
+            });
+            // brought = open bookings booked before month (still pending now)
+            parsed.forEach(r=>{
+                const booked = parseBookingDate(r.BookingDate);
+                if (!booked || fmtYM(booked) >= ym) return;
+                const s = normStatus(r.Status);
+                if (isOpenStatus(s) || s==='') brought++;
+            });
+            const pool = brought + newBookings;
+            let poolDelivered=0, poolBilled=0, poolCancelled=0, poolCarried=0;
+            parsed.forEach(r=>{
+                const booked = parseBookingDate(r.BookingDate);
+                if (!booked || booked > me) return;
+                const bym = fmtYM(booked);
+                const s = normStatus(r.Status);
+                let inPool=false;
+                if (bym===ym) inPool=true;
+                else if (bym < ym && (isOpenStatus(s) || s==='')) {
+                    // pending from before and still open → was pending at start, so in pool
+                    // check if still pending at month end? open bookings remain, so yes
+                    inPool=true;
+                } else if (bym < ym && s==='invoiced') {
+                    // invoiced from before: is it considered part of pool? Screenshot separates invoiced (billed) from carried. Brought 139 is open only, not including invoiced. So invoiced from before should NOT be in brought. Therefore invoiced from before is not in pool.
+                    inPool=false;
+                } else if (bym < ym && (s==='delivered' || s==='cancelled')) {
+                    // delivered/cancelled from before were not pending at start, so not in pool
+                    inPool=false;
+                }
+                if (!inPool) return;
+                if (s==='delivered') poolDelivered++;
+                else if (s==='invoiced') poolBilled++;
+                else if (s==='cancelled') poolCancelled++;
+                else poolCarried++;
+            });
+            // New bookings split for reference (should match pool totals when brought has no delivered/billed/cancelled)
+            const pct = (v)=> pool ? Math.round((v/pool)*100) : 0;
+            return { month: ym, pendingBroughtForward: brought, newBookings, pool, delivered: poolDelivered, billed: poolBilled, cancelled: poolCancelled, carriedForward: poolCarried, pctDelivered: pct(poolDelivered), pctBilled: pct(poolBilled), pctCancelled: pct(poolCancelled), pctCarried: pct(poolCarried) };
+        }
+        const pipeline = computePipeline(selectedMonth);
+        // 11-month trend ending at selectedMonth
+        let trend=[];
+        for(let i=10;i>=0;i--){
+            let ym=addMonths(selectedMonth, -i);
+            let pl=computePipeline(ym);
+            trend.push({ month: ym, label: ym.slice(2), pool: pl.pool, delivered: pl.delivered, billed: pl.billed, cancelled: pl.cancelled, backlog: pl.carriedForward, newBookings: pl.newBookings, brought: pl.pendingBroughtForward });
+        }
+        // Pending backlog — how old is it? (open only, as of selected month end)
+        const selMonthEnd = monthEndDate(selectedMonth);
+        const selMonthEndMs = selMonthEnd.getTime();
+        const bucketsDef = [
+            { label:'0-30 Days', min:0, max:30, risk:'normal', color:'#16A34A' },
+            { label:'31-60 Days', min:31, max:60, risk:'monitor', color:'#16A34A' },
+            { label:'61-90 Days', min:61, max:90, risk:'attention', color:'#EAB308' },
+            { label:'91-120 Days', min:91, max:120, risk:'high', color:'#F97316' },
+            { label:'121-180 Days', min:121, max:180, risk:'critical', color:'#DC2626' },
+            { label:'180+ Days', min:181, max:Infinity, risk:'extreme', color:'#DC2626' }
+        ];
+        let openRows = [];
+        parsed.forEach(r=>{
+            const s=normStatus(r.Status);
+            if (!isOpenStatus(s) && s!=='') return;
+            const bd=parseBookingDate(r.BookingDate);
+            if (!bd || bd > selMonthEnd) return;
+            // ensure still pending at month end (not delivered/cancelled before month end) — open statuses are pending by definition
+            const age=Math.floor((selMonthEndMs - bd.getTime())/86400000);
+            if (age<0) return;
+            const bkt=bucketsDef.find(b=> age>=b.min && age<=b.max) || bucketsDef[5];
+            openRows.push({ bookingNumber: String(r['Booking Number']||'').trim(), customer: String(r.CustomerName||'').trim(), phone: String(r.PhoneNo||'').trim(), model: String(r['Model Name']||'').trim(), family: String(r.Family||'').trim(), bookingDate: bd.toISOString().slice(0,10), ageDays: age, status: s||'open', rawStatus: String(r.Status||'').trim(), bucket: bkt.label });
+        });
+        const totalOpen = openRows.length;
+        const buckets = bucketsDef.map(b=>{
+            const cnt=openRows.filter(r=>r.bucket===b.label).length;
+            return { label:b.label, risk:b.risk, color:b.color, count:cnt, pct: totalOpen ? Math.round(cnt/totalOpen*1000)/10 : 0 };
+        });
+        const extreme = openRows.filter(r=>r.ageDays>180).length;
+        const pctExtreme = totalOpen ? Math.round(extreme/totalOpen*100) : 0;
+        // Which models are slowest to deliver (Family level, overall)
+        const familyMap={};
+        parsed.forEach(r=>{
+            const fam=String(r.Family||'').trim(); if(!fam) return;
+            if(!familyMap[fam]) familyMap[fam]={ bookings:0, delivered:0, pending:0, cancelled:0, days:[] };
+            familyMap[fam].bookings++;
+            const s=normStatus(r.Status);
+            if(s==='delivered'){ familyMap[fam].delivered++; let bd=parseBookingDate(r.BookingDate), dd=parseBookingDate(r.DeliveryDate); if(bd&&dd&&dd>bd) familyMap[fam].days.push(Math.round((dd-bd)/86400000)); }
+            else if(s==='cancelled') familyMap[fam].cancelled++;
+            else familyMap[fam].pending++;
+        });
+        const slowestModels = Object.entries(familyMap).map(([fam,v])=>({
+            family:fam, bookings:v.bookings, delivered:v.delivered, pending:v.pending, cancelled:v.cancelled,
+            avgDays: v.days.length ? Math.round(v.days.reduce((a,b)=>a+b,0)/v.days.length) : 0,
+            medianDays: v.days.length ? (()=>{ const s=[...v.days].sort((a,b)=>a-b); const m=Math.floor(s.length/2); return s.length%2? s[m] : Math.round((s[m-1]+s[m])/2); })() : 0
+        })).sort((a,b)=> b.bookings - a.bookings);
+        // Which lead source actually converts
+        const srcMap={};
+        parsed.forEach(r=>{
+            const src=String(r.PrimaryEnquirySource||'').trim() || 'Unknown';
+            if(!srcMap[src]) srcMap[src]={ bookings:0, delivered:0, cancelled:0, pending:0 };
+            srcMap[src].bookings++;
+            const s=normStatus(r.Status);
+            if(s==='delivered') srcMap[src].delivered++;
+            else if(s==='cancelled') srcMap[src].cancelled++;
+            else srcMap[src].pending++;
+        });
+        const leadSource = Object.entries(srcMap).map(([k,v])=>({
+            source:k, bookings:v.bookings, delivered:v.delivered, cancelled:v.cancelled, pending:v.pending,
+            pct: parsed.length ? Math.round(v.bookings/parsed.length*100) : 0,
+            conversion: v.bookings ? Math.round(v.delivered/v.bookings*100) : 0
+        })).sort((a,b)=> b.bookings - a.bookings);
+        // Booked vs delivered vs cancelled by module (Family) — for 100% stacked
+        const byModule = slowestModels.map(m=>({
+            module:m.family, bookings:m.bookings,
+            pctDelivered: m.bookings ? Math.round(m.delivered/m.bookings*100) : 0,
+            pctCancelled: m.bookings ? Math.round(m.cancelled/m.bookings*100) : 0,
+            pctPending: m.bookings ? 100 - Math.round(m.delivered/m.bookings*100) - Math.round(m.cancelled/m.bookings*100) : 0,
+            delivered:m.delivered, cancelled:m.cancelled, pending:m.pending
+        }));
+        // Call list — pending bookings oldest first (open only, sorted by BookingDate asc)
+        const callList = openRows.slice().sort((a,b)=> a.bookingDate.localeCompare(b.bookingDate) || a.ageDays - b.ageDays).map(r=>({
+            bookingNumber: r.bookingNumber, customer: r.customer, phone: r.phone, model: r.model, family: r.family, bookingDate: r.bookingDate, ageDays: r.ageDays, status: r.rawStatus || r.status, bucket: r.bucket
+        }));
+        // Enrich meta
+        const latestDataMonth = allBookingMonths.length ? allBookingMonths[allBookingMonths.length-1] : selectedMonth;
+        res.json({
+            meta: { selectedMonth, monthsAvailable, latestDataMonth, totalRows: parsed.length, filename: rows[0].filename||'' },
+            pipeline, trend, pendingBacklog: { totalOpen, buckets, extreme, pctExtreme, analysisDate: selMonthEnd.toISOString().slice(0,10) },
+            slowestModels, leadSource, byModule, callList
+        });
+    } catch(e){ res.status(500).json({ error: e.message }); }
+});
+
 // ── Mindmap builder API ──────────────────────────────
 function mmCurrentUser(req) {
     return req.auth ? String(req.auth.email || '') : '';

@@ -1485,6 +1485,34 @@ td.neg { color:var(--error); }
 .bk-age-insight .icon{font-size:18px;flex-shrink:0}
 .bk-age-insight .msg{color:var(--text)}
 [data-theme="dark"] .bk-age-sel,[data-theme="dark"] .bk-age-reset,[data-theme="dark"] .bk-age-toggle{background:#1E293B;border-color:#334155;color:#CBD5E1}
+/* ===== BOOKING MONTHWISE (new preview) ===== */
+.bk-monthwise{ background:#F5F0E8; border-radius:16px; padding:24px; color:#1A1A1E; }
+.bk-monthwise .bk-mw-title{ font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#6B5E4F; margin-bottom:12px; }
+.bk-mw-top{ display:flex; gap:12px; align-items:center; margin-bottom:14px; flex-wrap:wrap; }
+.bk-mw-top .bk-mw-card{ flex:1; min-width:160px; background:#FFFCF5; border:1px solid #E8DDC8; border-radius:12px; padding:16px 20px; }
+.bk-mw-top .bk-mw-card .n{ font-size:36px; font-weight:800; line-height:1; color:#1A1A1E; }
+.bk-mw-top .bk-mw-card .l{ font-size:11px; color:#6B5E4F; margin-top:6px; line-height:1.3; }
+.bk-mw-top .bk-mw-card.dark{ background:#1A1A1E; border-color:#1A1A1E; color:#fff; }
+.bk-mw-top .bk-mw-card.dark .n{ color:#fff; }
+.bk-mw-top .bk-mw-card.dark .l{ color:#C9B99A; }
+.bk-mw-plus{ font-size:18px; font-weight:700; color:#9C8B72; flex-shrink:0; }
+.bk-mw-grid4{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
+.bk-mw-grid4 .bk-mw-mini{ border-radius:12px; padding:16px; color:#fff; }
+.bk-mw-grid4 .bk-mw-mini .n{ font-size:30px; font-weight:800; line-height:1; }
+.bk-mw-grid4 .bk-mw-mini .l{ font-size:11px; opacity:.9; margin-top:4px; line-height:1.3; }
+.bk-mw-grid4 .bk-mw-mini .p{ font-size:11px; font-weight:700; margin-top:6px; opacity:.95; }
+.bk-mw-mini.green{ background:#2F5D3A; } .bk-mw-mini.blue{ background:#2E4A62; } .bk-mw-mini.red{ background:#7A2E2E; } .bk-mw-mini.mustard{ background:#B8922E; color:#1A1A1E; } .bk-mw-mini.mustard .l,.bk-mw-mini.mustard .p{ color:#1A1A1E; opacity:1; }
+.bk-mw-note{ background:#FFFCF5; border-left:3px solid #B8922E; border-radius:8px; padding:12px 16px; font-size:12px; color:#6B5E4F; margin-bottom:20px; }
+.bk-mw-section{ margin-bottom:22px; }
+.bk-mw-section h3{ font-size:15px; font-weight:800; color:#1A1A1E; margin:0 0 4px 0; letter-spacing:.02em; text-transform:uppercase; }
+.bk-mw-section .sub{ font-size:11px; color:#6B5E4F; margin-bottom:10px; line-height:1.4; }
+.bk-mw-chart{ background:#FFFCF5; border:1px solid #E8DDC8; border-radius:12px; padding:16px; }
+.bk-mw-two{ display:grid; grid-template-columns:1.2fr .8fr; gap:16px; }
+@media(max-width:900px){ .bk-mw-grid4{ grid-template-columns:1fr 1fr; } .bk-mw-two{ grid-template-columns:1fr; } .bk-mw-top{ flex-direction:column; } .bk-mw-plus{ display:none; } }
+.bk-call-filter{ width:100%; padding:10px 14px; border:1px solid #E8DDC8; border-radius:10px; font-size:13px; background:#FFFCF5; margin-bottom:10px; }
+.bk-call-table th{ background:#1A1A1E; color:#fff; font-size:11px; letter-spacing:.04em; }
+.bk-call-table tr.old td{ background:rgba(122,46,46,.08); }
+.bk-call-table tr:hover td{ background:rgba(184,146,46,.08); }
 
 /* ===== GALLERY ===== */
 .gal-search { width:100%; max-width:360px; padding:10px 16px; border-radius:100px; border:1px solid var(--border); background:var(--input-bg); color:var(--text); font-size:14px; outline:none; transition:border-color .15s; }
@@ -1661,7 +1689,8 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
       <a class="menu-item" data-page="arap" onclick="switchPage('arap')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M3 11a1 1 0 011-1h12a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1v-5z" opacity=".5"/><path d="M5 10V6a5 5 0 0110 0v4" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="10" cy="13" r="1" fill="currentColor"/></svg></span><span class="label">AR / AP</span></a>
 
       <a class="menu-item" data-page="workshop" onclick="switchPage('workshop')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M10 2a1 1 0 011 1v1h5a1 1 0 110 2h-1v10a2 2 0 01-2 2H7a2 2 0 01-2-2V6H4a1 1 0 110-2h5V3a1 1 0 011-1z" opacity=".7"/><path d="M7 9h2v5H7V9zm4 0h2v5h-2V9z" opacity=".5"/></svg></span><span class="label">Workshop</span></a>
-      <a class="menu-item" data-page="booking" onclick="switchPage('booking')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M4 3a1 1 0 011-1h10a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V3z" opacity=".3"/><path d="M7 6h6M7 9h6M7 12h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg></span><span class="label">Booking</span></a>
+      <a class="menu-item" data-page="booking" onclick="switchPage('booking')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M4 3a1 1 0 011-1h10a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V3z" opacity=".3"/><path d="M7 6h6M7 9h6M7 12h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg></span><span class="label">Booking</span></a>
+
       <a class="menu-item" data-page="mindmap" onclick="switchPage('mindmap')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><circle cx="10" cy="10" r="2.2" opacity=".9"/><path d="M3 5a2 2 0 100 4 2 2 0 000-4z" opacity=".5"/><path d="M17 3a2 2 0 100 4 2 2 0 000-4z" opacity=".5"/><path d="M18 17a2 2 0 100 4 2 2 0 000-4z" opacity=".5"/><path d="M3 14a2 2 0 100 4 2 2 0 000-4z" opacity=".5"/><path d="M4.6 6.6L8.2 8.7M11.8 9.1l3.3-3.4M10 12.2v3.5M4.2 13.5l3.8-1.9" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></span><span class="label">Mindmap</span></a>
       <a class="menu-item" data-page="settings" onclick="switchPage('settings')"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" opacity=".7"/></svg></span><span class="label">Settings</span></a>
       <a class="menu-item" data-page="security" onclick="switchPage('security')" id="secMenuItem"><span class="icon-svg"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M10 2l7 2v6c0 4-3 7-7 8-4-1-7-4-7-8V4l7-2z" opacity=".7"/><path d="M7.5 10l2 2 3.5-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span><span class="label">Security</span></a>
@@ -2744,114 +2773,65 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
     </div>
 
     
-    <!-- BOOKING ANALYSIS PAGE -->
+    <!-- BOOKING — MONTHWISE PREVIEW (new) -->
     <div class="page-content hidden" id="page-booking">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
         <div>
-          <h2 class="page-title" style="margin:0">Booking Analysis</h2>
+          <h2 class="page-title" style="margin:0">Booking — Monthwise Pipeline</h2>
           <p class="page-subtitle" id="bkMetaLine" style="margin-top:4px">Loading...</p>
         </div>
-        <button class="btn-refresh" onclick="loadBookingPage()">Refresh</button>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label style="font-size:12px;font-weight:600;color:var(--text2)">MONTH:</label>
+          <select id="bkMonthwiseMonth" class="bk-age-sel" onchange="bkMonthwiseChange()" style="min-width:150px"></select>
+          <button class="btn-refresh" onclick="loadBookingPage()">Refresh</button>
+        </div>
       </div>
-      <div class="bk-tabs" id="bkTabsNav">
-        <button class="bk-tab active" data-bt="overview" onclick="bkGo('overview')">Overview</button>
-        <button class="bk-tab" data-bt="summary" onclick="bkGo('summary')">Summary</button>
-        <button class="bk-tab" data-bt="models" onclick="bkGo('models')">Models</button>
-        <button class="bk-tab" data-bt="ageing" onclick="bkGo('ageing')">Ageing</button>
-        <button class="bk-tab" data-bt="sources" onclick="bkGo('sources')">Enquiry Sources</button>
-      </div>
-      <div id="bkLoading" style="text-align:center;padding:60px;color:var(--text2)"><div class="spinner"></div><div style="margin-top:12px">Analyzing booking data...</div></div>
+      <div id="bkLoading" style="text-align:center;padding:60px;color:var(--text2)"><div class="spinner"></div><div style="margin-top:12px">Loading monthwise pipeline...</div></div>
       <div id="bkContent" style="display:none">
-        <!-- Overview -->
-        <div class="bk-tab-panel" id="bkP-overview">
-          <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
-            <label style="font-size:12px;font-weight:600;color:var(--text2)">PERIOD:</label>
-            <select id="bkOverviewPeriod" class="bk-age-sel" onchange="bkOverviewFilter()" style="min-width:180px"><option value="">All Time</option></select>
-            <label style="font-size:12px;font-weight:600;color:var(--text2)">MODEL:</label>
-            <select id="bkOverviewModel" class="bk-age-sel" onchange="bkOverviewFilter()" style="min-width:180px"><option value="">All Models</option></select>
-            <button class="bk-age-reset" onclick="bkOverviewReset()">Reset</button>
+        <div class="bk-monthwise">
+          <!-- Pipeline -->
+          <div class="bk-mw-title">This Month's Pipeline</div>
+          <div class="bk-mw-top" id="bkMwPipelineTop"></div>
+          <div class="bk-mw-grid4" id="bkMwPipelineBottom"></div>
+          <div class="bk-mw-note" id="bkMwNote"></div>
+          <!-- 11-month trend -->
+          <div class="bk-mw-section">
+            <h3>11-Month Trend</h3>
+            <div class="sub">Every month's booking pool, and how it resolved. The mustard line is the pending backlog riding along month to month.</div>
+            <div class="bk-mw-chart" style="height:300px"><canvas id="bkMwTrendChart"></canvas></div>
           </div>
-          <div class="bk-kpi-grid" id="bkKpis"></div>
-          <div class="bk-chart"><div class="bk-chart-title">Booking Vs Billing Trend (Monthly)</div><div style="height:320px"><canvas id="bkBillingTrendChart"></canvas></div></div>
-          <div class="bk-sec"><h3><span class="bk-dot"></span>Top Customers by Booking Amount</h3><div class="bk-tw" id="bkTopCustomersTable"></div><div style="height:260px;margin-top:16px"><canvas id="bkTopCustomersChart" style="display:none"></canvas></div></div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-            <div class="bk-chart"><div class="bk-chart-title">Booking Status</div><div style="height:280px"><canvas id="bkStatusPie"></canvas></div></div>
-            <div class="bk-chart"><div class="bk-chart-title">Pending Booking Ageing</div><div style="height:280px"><canvas id="bkPendingAgeingPie"></canvas></div></div>
+          <!-- Pending backlog -->
+          <div class="bk-mw-section">
+            <h3>Pending Backlog — How Old Is It?</h3>
+            <div class="sub" id="bkMwBacklogSub"></div>
+            <div class="bk-mw-chart" style="height:260px"><canvas id="bkMwBacklogChart"></canvas></div>
           </div>
-          <div class="bk-chart"><div class="bk-chart-title">Daily Booking Trend - Current Month</div><div style="height:260px"><canvas id="bkDailyTrendChart"></canvas></div></div>
-        </div>
-        <!-- Summary -->
-        <div class="bk-tab-panel hidden" id="bkP-summary">
-          <div style="display:flex;gap:12px;align-items:center;margin-bottom:20px;flex-wrap:wrap;padding:12px 16px;background:var(--card);border:1px solid var(--border);border-radius:10px">
-            <label style="font-size:12px;font-weight:600;color:var(--text2)">MONTH:</label>
-            <select id="bkSummaryMonth" class="bk-age-sel" onchange="bkRenderSummaryMonth()" style="min-width:180px"></select>
-            <label style="font-size:12px;font-weight:600;color:var(--text2)">MODEL:</label>
-            <select id="bkSummaryModel" class="bk-age-sel" onchange="bkRenderSummaryMonth()" style="min-width:180px"><option value="">All Models</option></select>
-            <button class="bk-age-reset" onclick="bkSummaryReset()">Reset</button>
-          </div>
-          <div id="bkSummaryContent" style="display:flex;flex-direction:column;gap:16px"></div>
-        </div>
-        <!-- Models -->
-        <div class="bk-tab-panel hidden" id="bkP-models">
-          <div class="bk-kpi-grid" id="bkModelKpis"></div>
-          <div class="bk-chart"><div class="bk-chart-title">Top Families by Bookings</div><div style="height:320px"><canvas id="bkFamilyChart"></canvas></div></div>
-          <div class="bk-sec"><h3><span class="bk-dot"></span>Model Breakdown</h3><div class="bk-tw" id="bkModelTable"></div></div>
-        </div>
-        <!-- Ageing -->
-        <div class="bk-tab-panel hidden" id="bkP-ageing">
-          <div class="bk-ageing-filters" id="bkAgeFilters" style="display:none">
-            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px">
-              <span style="font-size:12px;font-weight:600;color:var(--text2)">FILTERS:</span>
-              <select id="bkAgeFamily" class="bk-age-sel" onchange="bkAgeApply()"><option value="">All Families</option></select>
-              <select id="bkAgeModel" class="bk-age-sel" onchange="bkAgeApply()"><option value="">All Models</option></select>
-              <select id="bkAgeStatus" class="bk-age-sel" onchange="bkAgeApply()"><option value="">All Status</option></select>
-              <select id="bkAgeSource" class="bk-age-sel" onchange="bkAgeApply()"><option value="">All Sources</option></select>
-              <select id="bkAgeType" class="bk-age-sel" onchange="bkAgeApply()"><option value="">All Enquiry Types</option></select>
-              <select id="bkAgeTestRide" class="bk-age-sel" onchange="bkAgeApply()"><option value="">All Test Ride</option></select>
-              <select id="bkAgeFinancer" class="bk-age-sel" onchange="bkAgeApply()"><option value="">All Financers</option></select>
-              <select id="bkAgeSalesperson" class="bk-age-sel" onchange="bkAgeApply()"><option value="">All Salespersons</option></select>
-              <button class="bk-age-reset" onclick="bkAgeResetFilters()">Reset All</button>
-              <button class="bk-age-toggle" onclick="bkAgeToggleFilters()">Hide Filters</button>
+          <!-- Two col -->
+          <div class="bk-mw-two">
+            <div class="bk-mw-section">
+              <h3>Which Models Are Slowest to Deliver</h3>
+              <div class="sub">Bars = how many bookings each family gets. Line = average days from booking to delivery. A model with high demand and a high line is where your backlog builds fastest.</div>
+              <div class="bk-mw-chart" style="height:300px"><canvas id="bkMwSlowestChart"></canvas></div>
+            </div>
+            <div class="bk-mw-section">
+              <h3>Which Lead Source Actually Converts</h3>
+              <div class="sub">Bar = enquiries received. Label = % that became a delivered sale. Inbound calls convert best; walk-in configurator brings the most volume but converts lowest.</div>
+              <div class="bk-mw-chart" style="height:300px"><canvas id="bkMwLeadChart"></canvas></div>
             </div>
           </div>
-          <div id="bkAgeKpis" class="bk-kpi-grid" style="margin-bottom:16px"></div>
-          <div style="display:flex;gap:8px;margin-bottom:16px;align-items:center">
-            <button class="bk-age-toggle" onclick="bkAgeToggleFilters()" id="bkAgeFilterBtn">Show Filters</button>
-            <div style="margin-left:auto;display:flex;gap:4px">
-              <button class="bk-age-mode-btn active" data-mode="count" onclick="bkAgeChartMode('count',this)">Count</button>
-              <button class="bk-age-mode-btn" data-mode="pct" onclick="bkAgeChartMode('pct',this)">Percentage</button>
-              <button class="bk-age-mode-btn" data-mode="active" onclick="bkAgeChartMode('active',this)">Active Only</button>
-            </div>
+          <!-- Booked vs delivered vs cancelled by module -->
+          <div class="bk-mw-section">
+            <h3>Booked vs. Delivered vs. Cancelled, by Module</h3>
+            <div class="sub">Each bar is 100% of that module's bookings, split by what happened to them. Look for modules with a thick red (cancelled) or thick grey (still pending) slice — Hunter and Meteor carry the most unresolved volume.</div>
+            <div class="bk-mw-chart" style="height:280px"><canvas id="bkMwModuleChart"></canvas></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr;gap:16px;margin-bottom:16px">
-            <div class="bk-chart"><div class="bk-chart-title">Booking Ageing Distribution</div><div style="height:280px"><canvas id="bkAgeChart"></canvas></div></div>
+          <!-- Call list -->
+          <div class="bk-mw-section">
+            <h3>Call List — Pending Bookings, Oldest First</h3>
+            <div class="sub" id="bkMwCallSub"></div>
+            <input class="bk-call-filter" id="bkCallFilter" placeholder="Filter by name, booking number, or model..." oninput="bkCallFilter()">
+            <div class="bk-tw"><table class="bk-t bk-call-table" id="bkCallTable"><thead><tr><th>Booking #</th><th>Customer</th><th>Phone</th><th>Model</th><th>Booked on</th><th style="text-align:right">Age (days)</th><th>Status</th></tr></thead><tbody id="bkCallBody"></tbody></table></div>
           </div>
-          <div class="bk-sec"><h3><span class="bk-dot"></span>Ageing Analysis</h3><div class="bk-tw" id="bkAgeTable"></div></div>
-          <div id="bkAgeInsights" style="margin-top:16px"></div>
-          <div id="bkAgeDrilldown" style="display:none;margin-top:16px">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <h3 style="font-size:15px;font-weight:700" id="bkAgeDrillTitle">Drill-Down</h3>
-              <div style="display:flex;gap:6px;align-items:center">
-                <select id="bkAgeDrillSort" class="bk-age-sel" onchange="bkAgeDrillRender()" style="min-width:150px">
-                  <option value="age-desc">Oldest First</option>
-                  <option value="age-asc">Newest First</option>
-                  <option value="model">By Model</option>
-                  <option value="status">By Status</option>
-                  <option value="salesperson">By Salesperson</option>
-                  <option value="delivery">By Delivery Date</option>
-                </select>
-                <input id="bkAgeDrillSearch" class="bk-age-sel" placeholder="Search customer or booking..." oninput="bkAgeDrillRender()" style="min-width:200px">
-                <button class="bk-age-reset" onclick="bkAgeCloseDrilldown()">Close</button>
-              </div>
-            </div>
-            <div class="bk-tw" id="bkAgeDrillTable"></div>
-          </div>
-        </div>
-        <!-- Sources -->
-        <div class="bk-tab-panel hidden" id="bkP-sources">
-          <div class="bk-kpi-grid" id="bkSrcKpis"></div>
-          <div class="bk-chart"><div class="bk-chart-title">Enquiry Source Distribution</div><div style="height:300px"><canvas id="bkSrcChart"></canvas></div></div>
-          <div class="bk-sec"><h3><span class="bk-dot"></span>Source Breakdown</h3><div class="bk-tw" id="bkSrcTable"></div></div>
         </div>
       </div>
     </div>
@@ -8320,35 +8300,29 @@ function clearStockUpload() {
 }
 
 
-// ═══════ BOOKING ANALYSIS PAGE ═══════
-let _bkData = null, _bkCharts = {}, _bkTimer = null, _bkSyncBanner = null, _bkFirstLoad = true;
-
-function bkGo(tab) {
-    document.querySelectorAll('#bkTabsNav .bk-tab').forEach(b => b.classList.toggle('active', b.dataset.bt === tab));
-    document.querySelectorAll('#bkContent .bk-tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'bkP-' + tab));
-}
-
+// ═══════ BOOKING MONTHWISE (new preview) ═══════
+let _bkData = null, _bkCharts = {}, _bkTimer = null, _bkCallRows = [];
 async function loadBookingPage() {
     if (_bkTimer) { clearInterval(_bkTimer); _bkTimer = null; }
-    if (_bkData) {
-        _bkRenderBooking(_bkData);
-        _bkFetchBooking(true);
-    } else {
-        document.getElementById('bkLoading').style.display = '';
-        document.getElementById('bkContent').style.display = 'none';
-        await _bkFetchBooking(false);
-    }
-    _bkTimer = setInterval(() => { _bkFetchBooking(true); }, 30000);
+    let sel = document.getElementById('bkMonthwiseMonth');
+    let month = sel && sel.value ? sel.value : '';
+    await _bkFetchBooking(false, month);
+    _bkTimer = setInterval(() => { let m=document.getElementById('bkMonthwiseMonth')?.value||''; _bkFetchBooking(true,m); }, 30000);
 }
-async function _bkFetchBooking(silent) {
+async function bkMonthwiseChange(){
+    let m=document.getElementById('bkMonthwiseMonth')?.value||'';
+    await _bkFetchBooking(false,m);
+}
+async function _bkFetchBooking(silent, month) {
     if (!silent) {
         document.getElementById('bkLoading').style.display = '';
         document.getElementById('bkContent').style.display = 'none';
     }
     try {
         let ctrl = new AbortController();
-        let tid = setTimeout(() => ctrl.abort(), 8000);
-        let r = await fetch('/api/booking-analysis', { signal: ctrl.signal }).then(x => x.json());
+        let tid = setTimeout(() => ctrl.abort(), 10000);
+        let url = '/api/booking-monthwise' + (month ? '?month='+encodeURIComponent(month) : '');
+        let r = await fetch(url, { signal: ctrl.signal }).then(x => x.json());
         clearTimeout(tid);
         if (r.error) {
             if (silent && _bkData) return;
@@ -8363,572 +8337,213 @@ async function _bkFetchBooking(silent) {
     }
 }
 function _bkRenderBooking(r) {
-    document.getElementById('bkMetaLine').textContent = (r.meta?.filename||'') + ' | ' + (r.meta?.totalRows||0) + ' rows | ' + (r.meta?.totalColumns||0) + ' columns';
-    bkRenderOverview(r);
-    bkRenderSummary(r);
-    bkRenderModels(r);
-    bkRenderAgeing(r);
-    bkRenderSources(r);
+    let sel = document.getElementById('bkMonthwiseMonth');
+    let months = r.meta?.monthsAvailable || [];
+    let cur = r.meta?.selectedMonth || '';
+    if (sel) {
+        if (sel.options.length !== months.length) {
+            sel.innerHTML = '';
+            months.slice().reverse().forEach(m=>{
+                let o=document.createElement('option'); o.value=m; o.textContent=m; if(m===cur) o.selected=true; sel.appendChild(o);
+            });
+            if (!sel.value && cur) sel.value = cur;
+        } else if (cur && sel.value !== cur) {
+            sel.value = cur;
+        }
+    }
+    document.getElementById('bkMetaLine').textContent = (r.meta?.filename||'') + ' | ' + (r.meta?.totalRows||0) + ' bookings | Selected: ' + cur;
+    bkRenderPipeline(r.pipeline, cur);
+    bkRenderTrend(r.trend, cur);
+    bkRenderBacklog(r.pendingBacklog);
+    bkRenderSlowest(r.slowestModels||[]);
+    bkRenderLead(r.leadSource||[]);
+    bkRenderModule(r.byModule||[]);
+    bkRenderCallList(r.callList||[], r.pendingBacklog);
     document.getElementById('bkLoading').style.display = 'none';
     document.getElementById('bkContent').style.display = '';
-    if (_bkFirstLoad) { bkGo('overview'); _bkFirstLoad = false; }
 }
-
-function bkRenderOverview(r) {
-    let o = r.overview || {};
-    function fmtAmt(v){ let n=Number(v)||0; return '₹'+n.toLocaleString('en-IN'); }
-    let kpis = [
-        { l:'Total Bookings', v:bkNum(o.totalBookings||0), c:'' },
-        { l:'Total Booking Amount', v:fmtAmt(o.totalBookingAmount||0), c:'blue' },
-        { l:'Billed Amount', v:fmtAmt(o.billedAmount||0), c:'green' },
-        { l:'Pending Amount', v:fmtAmt(o.pendingAmount||0), c:'warn' },
-        { l:'Conversion Rate', v:(o.conversionRate!=null?o.conversionRate:0)+'%', c:'green' },
-        { l:'Customers', v:bkNum(o.customers!=null?o.customers:o.uniqueCustomers||0), c:'' }
-    ];
-    document.getElementById('bkKpis').innerHTML = kpis.map(k => '<div class="bk-kpi '+k.c+'"><div class="kl">'+k.l+'</div><div class="kv">'+k.v+'</div></div>').join('');
-
-    // 2. Booking Vs Billing Trend (Monthly) - bar chart (amounts, fallback to counts if amounts are zero)
-    let months = (r.bookingVsBilling && r.bookingVsBilling.months) || (r.monthlyTrend && r.monthlyTrend.months) || [];
-    if (_bkCharts.billingTrend) _bkCharts.billingTrend.destroy();
-    let bct = document.getElementById('bkBillingTrendChart');
-    if (bct && months.length) {
-        let labels = months.map(m=>m.month);
-        let bookingsAmt = months.map(m=>m.bookingAmount||0);
-        let billedAmt = months.map(m=>m.billedAmount||0);
-        let useAmounts = bookingsAmt.some(v=>v>0) || billedAmt.some(v=>v>0);
-        let bookingsData = useAmounts ? bookingsAmt : months.map(m=>m.count||0);
-        let billedData = useAmounts ? billedAmt : months.map(m=>m.billed||0);
-        let fmt = useAmounts ? (v)=> '₹'+Number(v).toLocaleString('en-IN') : (v)=> String(v);
-        _bkCharts.billingTrend = new Chart(bct.getContext('2d'), {
-            type:'bar',
-            data:{ labels, datasets:[
-                { label: useAmounts ? 'Booking Amount' : 'Bookings', data:bookingsData, backgroundColor:'#7C3AED', borderRadius:4 },
-                { label: useAmounts ? 'Billed Amount' : 'Billed', data:billedData, backgroundColor:'#10B981', borderRadius:4 }
-            ]},
-            options:{ responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false}, plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11}}}, tooltip:{ callbacks:{ label:(ctx)=> ctx.dataset.label+': '+fmt(ctx.parsed.y) } }}, scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.06)'},beginAtZero:true, ticks:{ callback:(v)=> useAmounts ? '₹'+Number(v).toLocaleString('en-IN') : v }}} }
-        });
-    }
-
-    // 3. Top Customers by Booking amount - table
-    let topByAmt = (r.customerAnalysis && r.customerAnalysis.topCustomersByAmount) || [];
-    let tcEl = document.getElementById('bkTopCustomersTable');
-    if (tcEl) {
-        if (!topByAmt.length) tcEl.innerHTML = '<div style="padding:16px;color:var(--text2)">No data</div>';
-        else {
-            let rows = topByAmt.map(c=>'<tr><td>'+bkEsc(c.name)+'</td><td>'+bkEsc(c.phone||'-')+'</td><td class="r">'+bkNum(c.bookings)+'</td><td class="r">'+fmtAmt(c.totalAmount)+'</td></tr>').join('');
-            tcEl.innerHTML = '<table class="bk-t"><thead><tr><th>Customer</th><th>Phone</th><th class="r">Bookings</th><th class="r">Total Amount</th></tr></thead><tbody>'+rows+'</tbody></table>';
-        }
-    }
-
-    // 4. Booking status donut
-    let sts = (r.statusAnalysis?.statuses || []).slice(0,8);
-    let colors = ['#10B981','#EF4444','#3B82F6','#F59E0B','#7C3AED','#EC4899','#6366F1','#8B5CF6'];
-    if (_bkCharts.statusPie) _bkCharts.statusPie.destroy();
-    let sp = document.getElementById('bkStatusPie');
-    if (sp) _bkCharts.statusPie = new Chart(sp.getContext('2d'), {
-        type:'doughnut', data:{ labels:sts.map(s=>s.status), datasets:[{ data:sts.map(s=>s.count), backgroundColor:colors, borderWidth:0 }] },
-        options:{ responsive:true, maintainAspectRatio:false, cutout:'60%', plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}} }
-    });
-
-    // 5. Pending Booking aging donut
-    let ageing = r.pendingAgeing || r.ageingBucketData || [];
-    // fallback: compute from ageing if not provided
-    if (!ageing.length && r.ageing && r.ageing.bucketData) ageing = r.ageing.bucketData;
-    if (!ageing.length && r.ageing && Array.isArray(r.ageing)) ageing = r.ageing;
-    if (_bkCharts.pendingAgeingPie) _bkCharts.pendingAgeingPie.destroy();
-    let pap = document.getElementById('bkPendingAgeingPie');
-    if (pap && ageing.length) {
-        let labels = ageing.map(b=>b.label);
-        let data = ageing.map(b=>b.active!=null?b.active:b.count||0);
-        let cols = ageing.map(b=>b.color||'#7C3AED');
-        _bkCharts.pendingAgeingPie = new Chart(pap.getContext('2d'), {
-            type:'doughnut', data:{ labels, datasets:[{ data, backgroundColor:cols, borderWidth:0 }] },
-            options:{ responsive:true, maintainAspectRatio:false, cutout:'60%', plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}} }
-        });
-    } else if (pap) {
-        // fallback to ageing data from r.ageing
-        let buckets = (r.ageing && r.ageing.buckets) || ageing;
-        if (buckets && buckets.length) {
-            let labels = buckets.map(b=>b.label);
-            let data = buckets.map(b=>b.active||b.total||0);
-            let cols = buckets.map(b=>b.color||'#F59E0B');
-            if (_bkCharts.pendingAgeingPie) _bkCharts.pendingAgeingPie.destroy();
-            _bkCharts.pendingAgeingPie = new Chart(pap.getContext('2d'), {
-                type:'doughnut', data:{ labels, datasets:[{ data, backgroundColor:cols, borderWidth:0 }] },
-                options:{ responsive:true, maintainAspectRatio:false, cutout:'60%', plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}} }
-            });
-        }
-    }
-
-    // 6. Daily Booking Trend - line chart (now last data month, not current calendar month)
-    let daily = r.dailyTrend || [];
-    if (_bkCharts.dailyTrend) _bkCharts.dailyTrend.destroy();
-    let dct = document.getElementById('bkDailyTrendChart');
-    if (dct && daily.length) {
-        let titleEl = dct.closest('.bk-chart')?.querySelector('.bk-chart-title');
-        if (titleEl && daily[0]?.date) titleEl.textContent = 'Daily Booking Trend - ' + daily[0].date.slice(0,7);
-        let labels = daily.map(d=>d.label||d.date?.slice(-2));
-        let counts = daily.map(d=>d.count||0);
-        _bkCharts.dailyTrend = new Chart(dct.getContext('2d'), {
-            type:'line',
-            data:{ labels, datasets:[{ label:'Bookings', data:counts, borderColor:'#3B82F6', backgroundColor:'rgba(59,130,246,0.15)', tension:0.35, fill:true, pointRadius:3, pointBackgroundColor:'#3B82F6', borderWidth:2 }]},
-            options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.06)'},beginAtZero:true, ticks:{precision:0}}} }
-        });
-    }
-    // cleanup old funnel if exists
-    if (_bkCharts.funnel) { try{_bkCharts.funnel.destroy();}catch{} delete _bkCharts.funnel; }
-    bkOverviewPopulateFilters(r);
+function bkRenderPipeline(p, cur){
+    let top = document.getElementById('bkMwPipelineTop');
+    let bot = document.getElementById('bkMwPipelineBottom');
+    let note = document.getElementById('bkMwNote');
+    if (!p) { top.innerHTML=''; bot.innerHTML=''; return; }
+    top.innerHTML = `
+        <div class="bk-mw-card"><div class="n">${p.pendingBroughtForward}</div><div class="l">Pending brought forward (from last month)</div></div>
+        <div class="bk-mw-plus">+</div>
+        <div class="bk-mw-card"><div class="n">${p.newBookings}</div><div class="l">New bookings this month</div></div>
+        <div class="bk-mw-plus">=</div>
+        <div class="bk-mw-card dark"><div class="n">${p.pool}</div><div class="l">Bookings in play this month</div></div>`;
+    bot.innerHTML = `
+        <div class="bk-mw-mini green"><div class="n">${p.delivered}</div><div class="l">\u2460 Vehicles delivered</div><div class="p">${p.pctDelivered}% of pool</div></div>
+        <div class="bk-mw-mini blue"><div class="n">${p.billed}</div><div class="l">\u2461 Pending \u2192 delivered (billed, awaiting handover)</div><div class="p">${p.pctBilled}% of pool</div></div>
+        <div class="bk-mw-mini red"><div class="n">${p.cancelled}</div><div class="l">\u2462 Cancelled</div><div class="p">${p.pctCancelled}% of pool</div></div>
+        <div class="bk-mw-mini mustard"><div class="n">${p.carriedForward}</div><div class="l">\u2463 Pending \u2192 carried forward to next month</div><div class="p">${p.pctCarried}% of pool</div></div>`;
+    let ml = cur;
+    try { let [y,m]=cur.split('-'); let mons=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; ml = mons[+m-1] + ' ' + y; } catch {}
+    note.textContent = 'Pending bookings carried forward are not lost \u2014 they roll into next month\u2019s pool and can still convert. Selected month: ' + ml + '.';
 }
-function bkOverviewPopulateFilters(r){
-    let periodSel=document.getElementById('bkOverviewPeriod');
-    let modelSel=document.getElementById('bkOverviewModel');
-    if(periodSel && periodSel.options.length<=1){
-        let months=(r.monthlyTrend&&r.monthlyTrend.months)||(r.bookingVsBilling&&r.bookingVsBilling.months)||[];
-        months.forEach(m=>{
-            let opt=document.createElement('option'); opt.value=m.month; opt.textContent=m.month; periodSel.appendChild(opt);
-        });
-    }
-    if(modelSel && modelSel.options.length<=1){
-        let models=(r.modelAnalysis&&r.modelAnalysis.topModels)||[];
-        // also try byFamily
-        let fams=(r.modelAnalysis&&r.modelAnalysis.byFamily)||[];
-        let allModels=new Set();
-        models.forEach(m=>allModels.add(m.model));
-        fams.forEach(f=>{ if(f.family) allModels.add(f.family); });
-        // fallback to all model names from data
-        if(!allModels.size && r.overview){
-            // try to get from topCustomers?
-        }
-        Array.from(allModels).sort().forEach(m=>{
-            let opt=document.createElement('option'); opt.value=m; opt.textContent=m; modelSel.appendChild(opt);
-        });
-    }
-}
-async function bkOverviewFilter(){
-    let period=document.getElementById('bkOverviewPeriod')?.value||"";
-    let model=document.getElementById('bkOverviewModel')?.value||"";
-    let qs=[];
-    if(model) qs.push('model='+encodeURIComponent(model));
-    if(period){
-        // period is YYYY-MM, use as from and to same month
-        qs.push('from='+encodeURIComponent(period+'-01'));
-        // to is end of month
-        let p=period.split('-'); let to=new Date(+p[0],+p[1],0); let toStr=to.toISOString().slice(0,10);
-        qs.push('to='+encodeURIComponent(toStr));
-    }
-    let url='/api/booking-analysis'+(qs.length?'?'+qs.join('&'):'');
-    try{
-        let r=await fetch(url).then(x=>x.json());
-        if(r.error){ alert(r.error); return; }
-        _bkData=r;
-        bkRenderOverview(r);
-    }catch(e){ alert('Filter failed: '+e.message); }
-}
-function bkOverviewReset(){
-    let p=document.getElementById('bkOverviewPeriod'); if(p) p.value="";
-    let m=document.getElementById('bkOverviewModel'); if(m) m.value="";
-    _bkFetchBooking(false);
-}
-
-function bkRenderQuality(r) {
-    let q = r.quality;
-    let scoreEl = document.getElementById('bkScore');
-    let sc = q.score || 0;
-    scoreEl.textContent = sc + '/100';
-    scoreEl.style.color = sc >= 80 ? 'var(--success)' : sc >= 60 ? 'var(--warn)' : 'var(--error)';
-
-    let issues = (q.issues || []).slice(0,10);
-    document.getElementById('bkIssues').innerHTML = '<table class="bk-t"><thead><tr><th>Field</th><th>Issue</th><th class="r">Count</th><th class="r">%</th><th>Severity</th></tr></thead><tbody>' +
-        issues.map(i => '<tr><td>'+bkEsc(i.field)+'</td><td>'+bkEsc(i.message)+'</td><td class="r">'+bkNum(i.count)+'</td><td class="r">'+(i.pct||0).toFixed(1)+'%</td><td><span class="bk-badge '+(i.severity==='high'?'err':i.severity==='medium'?'warn':'info')+'">'+bkEsc(i.severity)+'</span></td></tr>').join('') +
-        '</tbody></table>';
-
-    let catMap = r.categoryMap || {};
-    document.getElementById('bkCategories').innerHTML = Object.entries(catMap).map(([cat, cols]) =>
-        '<div class="bk-cat"><h4>'+bkEsc(cat)+'</h4><div class="cols">'+cols.map(c => '<span>'+bkEsc(c)+'</span>').join('')+'</div></div>'
-    ).join('');
-
-    let dups = q.duplicates || {};
-    document.getElementById('bkDupTable').innerHTML = '<table class="bk-t"><thead><tr><th>Duplicate Type</th><th class="r">Count</th></tr></thead><tbody>' +
-        '<tr><td>By Booking Number</td><td class="r">'+bkNum(dups.byBooking)+'</td></tr>' +
-        '<tr><td>By Phone Number</td><td class="r">'+bkNum(dups.byPhone)+'</td></tr>' +
-        '<tr><td>By Email</td><td class="r">'+bkNum(dups.byEmail)+'</td></tr>' +
-        '<tr><td>By Customer Name</td><td class="r">'+bkNum(dups.byCustomer)+'</td></tr>' +
-        '</tbody></table>';
-
-    let types = q.columnTypes || {};
-    document.getElementById('bkTypesTable').innerHTML = '<table class="bk-t"><thead><tr><th>Column</th><th>Data Type</th></tr></thead><tbody>' +
-        Object.entries(types).map(([col, tp]) => '<tr><td>'+bkEsc(col)+'</td><td><span class="bk-badge info">'+bkEsc(tp)+'</span></td></tr>').join('') +
-        '</tbody></table>';
-}
-
-function bkRenderModels(r) {
-    let ma = r.modelAnalysis || {}, o = r.overview;
-    let kpis = [
-        { l:'Total Families', v:ma.totalFamilies, c:'blue' }, { l:'Total Models', v:ma.totalModels, c:'' },
-        { l:'Total Enquiry Sources', v:r.enquiryAnalysis?.totalSources||0, c:'' }, { l:'Total Financers', v:o.totalFinancers, c:'' }
-    ];
-    document.getElementById('bkModelKpis').innerHTML = kpis.map(k => '<div class="bk-kpi '+k.c+'"><div class="kl">'+k.l+'</div><div class="kv">'+bkNum(k.v)+'</div></div>').join('');
-
-    let families = (ma.byFamily || []).slice(0,10);
-    if (_bkCharts.family) _bkCharts.family.destroy();
-    let fc = document.getElementById('bkFamilyChart');
-    if (fc) _bkCharts.family = new Chart(fc.getContext('2d'), {
-        type:'bar', data:{
-            labels:families.map(f=>f.family),
+function bkRenderTrend(trend, cur){
+    let c = document.getElementById('bkMwTrendChart');
+    if (!c || !trend || !trend.length) return;
+    if (_bkCharts.mwTrend) _bkCharts.mwTrend.destroy();
+    let labels = trend.map(t=> t.month.slice(2));
+    let delivered = trend.map(t=> t.delivered);
+    let billed = trend.map(t=> t.billed);
+    let cancelled = trend.map(t=> t.cancelled);
+    let backlog = trend.map(t=> t.backlog);
+    _bkCharts.mwTrend = new Chart(c.getContext('2d'), {
+        type:'bar',
+        data:{
+            labels,
             datasets:[
-                { label:'Delivered', data:families.map(f=>f.delivered), backgroundColor:'#10B981', borderRadius:4 },
-                { label:'Cancelled', data:families.map(f=>f.cancelled), backgroundColor:'#EF4444', borderRadius:4 },
-                { label:'Pending', data:families.map(f=>f.pending), backgroundColor:'#F59E0B', borderRadius:4 }
+                { label:'Delivered', data:delivered, backgroundColor:'#2F5D3A', stack:'pool', borderRadius:2 },
+                { label:'Billed', data:billed, backgroundColor:'#2E4A62', stack:'pool', borderRadius:2 },
+                { label:'Cancelled', data:cancelled, backgroundColor:'#7A2E2E', stack:'pool', borderRadius:2 },
+                { label:'Pending backlog', data:backlog, backgroundColor:'#E8DDC8', stack:'pool', borderColor:'#B8922E', borderWidth:1, borderRadius:2 },
+                { type:'line', label:'Backlog', data:backlog, borderColor:'#B8922E', backgroundColor:'rgba(184,146,46,.1)', tension:0.35, fill:false, pointRadius:3, pointBackgroundColor:'#B8922E', borderWidth:2, yAxisID:'y' }
             ]
         },
-        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}, scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,grid:{color:'rgba(255,255,255,.04)'}}} }
-    });
-
-    let models = (ma.topModels || []).slice(0,20);
-    document.getElementById('bkModelTable').innerHTML = '<table class="bk-t"><thead><tr><th>Model</th><th>Family</th><th class="r">Bookings</th><th class="r">Delivered</th><th class="r">Cancelled</th><th class="r">Pending</th><th class="r">Del. %</th><th class="r">Can. %</th><th class="r">Avg Days</th></tr></thead><tbody>' +
-        models.map(m => '<tr><td>'+bkEsc(m.model)+'</td><td>'+bkEsc(m.family)+'</td><td class="r">'+bkNum(m.bookings)+'</td><td class="r">'+bkNum(m.delivered)+'</td><td class="r">'+bkNum(m.cancelled)+'</td><td class="r">'+bkNum(m.pending)+'</td><td class="r">'+m.deliveryRate+'%</td><td class="r">'+m.cancelRate+'%</td><td class="r">'+(m.avgDeliveryDays||'-')+'</td></tr>').join('') +
-        '</tbody></table>';
-}
-
-function bkRenderCustomers(r) {
-    let ca = r.customerAnalysis || {}, o = r.overview;
-    let kpis = [
-        { l:'Total Customers', v:ca.totalCustomers, c:'' }, { l:'Unique (Phone)', v:ca.uniqueByPhone, c:'blue' },
-        { l:'Unique (Email)', v:ca.uniqueByEmail, c:'' }, { l:'Repeat (Phone)', v:ca.repeatByPhone, c:'green' },
-        { l:'Repeat Rate', v:ca.repeatRate+'%', c:'green' }
-    ];
-    document.getElementById('bkCustKpis').innerHTML = kpis.map(k => '<div class="bk-kpi '+k.c+'"><div class="kl">'+k.l+'</div><div class="kv">'+bkNum(k.v)+'</div></div>').join('');
-
-    let top10 = (ca.topCustomers || []).slice(0,10);
-    if (_bkCharts.cust) _bkCharts.cust.destroy();
-    let cc = document.getElementById('bkCustChart');
-    if (cc) _bkCharts.cust = new Chart(cc.getContext('2d'), {
-        type:'bar', data:{ labels:top10.map(c=>c.name.length>20?c.name.slice(0,18)+'..':c.name), datasets:[{ label:'Bookings', data:top10.map(c=>c.bookings), backgroundColor:'rgba(124,58,237,.7)', borderRadius:4 }] },
-        options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{grid:{color:'rgba(255,255,255,.04)'}},y:{grid:{display:false}}} }
-    });
-
-    document.getElementById('bkCustTable').innerHTML = '<table class="bk-t"><thead><tr><th>#</th><th>Customer</th><th>Phone</th><th class="r">Bookings</th><th>Models</th></tr></thead><tbody>' +
-        (ca.topCustomers||[]).slice(0,30).map((c,i) => '<tr><td>'+(i+1)+'</td><td>'+bkEsc(c.name)+'</td><td>'+bkEsc(c.phone||'-')+'</td><td class="r">'+bkNum(c.bookings)+'</td><td>'+bkEsc((c.models||[]).join(', '))+'</td></tr>').join('') +
-        '</tbody></table>';
-}
-
-let _bkSummaryMs = null, _bkSummaryExpanded = {};
-function bkRenderSummary(r) {
-    _bkSummaryMs = r.monthSummary;
-    if (!_bkSummaryMs) { document.getElementById('bkSummaryContent').innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No monthly summary data</div>'; return; }
-    let sel = document.getElementById('bkSummaryMonth');
-    let months = _bkSummaryMs.monthList || [];
-    let latestMonth = months.length ? months[months.length - 1] : '';
-    if (sel) {
-        sel.innerHTML = '';
-        months.slice().reverse().forEach(m => { sel.innerHTML += '<option value="' + m + '">' + m + '</option>'; });
-        if (!sel.value && latestMonth) sel.value = latestMonth;
-    }
-    let allModels = new Set();
-    (_bkSummaryMs.allMonths || []).forEach(md => { (md.models || []).forEach(m => { allModels.add(m.model); }); });
-    let modelSel = document.getElementById('bkSummaryModel');
-    if (modelSel) {
-        modelSel.innerHTML = '<option value="">All Models</option>';
-        [...allModels].sort().forEach(m => { modelSel.innerHTML += '<option value="' + bkEsc(m) + '">' + bkEsc(m) + '</option>'; });
-    }
-    bkRenderSummaryMonth();
-}
-function bkSummaryReset() {
-    let sel = document.getElementById('bkSummaryMonth');
-    let msel = document.getElementById('bkSummaryModel');
-    let months = _bkSummaryMs ? _bkSummaryMs.monthList || [] : [];
-    if (sel && months.length) sel.value = months[months.length - 1];
-    if (msel) msel.value = '';
-    _bkSummaryExpanded = {};
-    bkRenderSummaryMonth();
-}
-function bkRenderSummaryMonth() {
-    let ms = _bkSummaryMs;
-    if (!ms) return;
-    let sel = document.getElementById('bkSummaryMonth');
-    let msel = document.getElementById('bkSummaryModel');
-    let monthVal = sel ? sel.value : '';
-    let modelVal = msel ? msel.value : '';
-    let months = ms.allMonths || [];
-    let toShow;
-    if (monthVal) { toShow = months.filter(m => m.month === monthVal); }
-    else { toShow = months.slice(-1); }
-    if (modelVal) {
-        toShow = toShow.map(md => {
-            let filtered = md.models.filter(m => m.model === modelVal);
-            let td = filtered.reduce((s, m) => s + m.delivered, 0);
-            let tc = filtered.reduce((s, m) => s + m.cancelled, 0);
-            let tp = filtered.reduce((s, m) => s + m.pending, 0);
-            let tt = filtered.reduce((s, m) => s + m.total, 0);
-            return { ...md, models: filtered, totalDelivered: td, totalCancelled: tc, totalPending: tp, totalBookings: tt };
-        }).filter(md => md.totalBookings > 0);
-    }
-    if (!toShow.length) { document.getElementById('bkSummaryContent').innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No data for selected filters</div>'; return; }
-    let html = '';
-    toShow.forEach(data => {
-        let d = data.totalDelivered || 0, c = data.totalCancelled || 0, p = data.totalPending || 0, t = data.totalBookings || 0;
-        let header = '<tr><th style="text-align:left">Model</th><th style="text-align:right">Delivered</th><th style="text-align:right">Cancelled</th><th style="text-align:right">Pending</th><th style="text-align:right">Total</th></tr>';
-        let rows = '';
-        (data.models || []).forEach(m => {
-            let key = data.month + '|' + m.model;
-            let expanded = _bkSummaryExpanded[key];
-            let hasBookings = m.bookings && m.bookings.length;
-            let arrow = hasBookings ? ' <span style="font-size:10px;color:var(--text2)">' + (expanded ? '&#9650;' : '&#9660;') + '</span>' : '';
-            if (hasBookings) {
-                rows += '<tr><td style="text-align:left;font-weight:500;cursor:pointer;color:var(--accent);text-decoration:underline" onclick="bkSummaryToggleExpand(this,' + JSON.stringify(key).replace(/"/g, '&quot;') + ')">' + bkEsc(m.model) + arrow + '</td>';
-            } else {
-                rows += '<tr><td style="text-align:left;font-weight:500">' + bkEsc(m.model) + '</td>';
+        options:{
+            responsive:true, maintainAspectRatio:false,
+            interaction:{mode:'index', intersect:false},
+            plugins:{ legend:{ position:'bottom', labels:{ boxWidth:12, font:{size:11} } } },
+            scales:{
+                x:{ stacked:true, grid:{display:false} },
+                y:{ stacked:true, beginAtZero:true, grid:{color:'rgba(0,0,0,.06)'}, ticks:{precision:0} }
             }
-            rows += '<td style="text-align:right;color:#16A34A">' + m.delivered + '</td>';
-            rows += '<td style="text-align:right;color:#DC2626">' + m.cancelled + '</td>';
-            rows += '<td style="text-align:right;color:#D97706">' + m.pending + '</td>';
-            rows += '<td style="text-align:right;font-weight:600">' + m.total + '</td></tr>';
-            if (expanded && m.bookings) {
-                rows += '<tr><td colspan="5" style="padding:0!important"><div style="padding:8px 12px 12px 24px;background:var(--bg);border-bottom:1px solid var(--border)">';
-                rows += '<table class="bk-t" style="font-size:12px"><thead><tr><th style="text-align:left;font-size:10px">Customer</th><th style="font-size:10px">Phone</th><th style="font-size:10px">Status</th><th style="font-size:10px">Booking No</th></tr></thead><tbody>';
-                m.bookings.forEach(bk => {
-                    let stCls = bk.status === 'Delivered' || bk.status === 'delivered' ? 'color:#16A34A' : bk.status === 'Cancelled' || bk.status === 'cancelled' ? 'color:#DC2626' : 'color:#D97706';
-                    rows += '<tr style="font-size:12px"><td style="text-align:left">' + bkEsc(bk.customer) + '</td><td>' + bkEsc(bk.phone) + '</td><td style="' + stCls + ';font-weight:600">' + bkEsc(bk.status) + '</td><td>' + bkEsc(bk.bookingNumber) + '</td></tr>';
-                });
-                rows += '</tbody></table></div></td></tr>';
-            }
-        });
-        rows += '<tr style="font-weight:700;border-top:2px solid var(--border)"><td style="text-align:left">Total</td>';
-        rows += '<td style="text-align:right;color:#16A34A">' + d + '</td>';
-        rows += '<td style="text-align:right;color:#DC2626">' + c + '</td>';
-        rows += '<td style="text-align:right;color:#D97706">' + p + '</td>';
-        rows += '<td style="text-align:right">' + t + '</td></tr>';
-        html += '<div class="bk-sec" style="margin-bottom:24px"><h3><span class="bk-dot"></span>' + bkEsc(data.month) + '</h3>' +
-            '<div class="bk-kpi-grid" style="margin-bottom:12px">' +
-            '<div class="bk-kpi" style="border-left:3px solid #16A34A"><div class="kv" style="color:#16A34A">' + bkNum(d) + '</div><div class="kl">Delivered</div></div>' +
-            '<div class="bk-kpi" style="border-left:3px solid #DC2626"><div class="kv" style="color:#DC2626">' + bkNum(c) + '</div><div class="kl">Cancelled</div></div>' +
-            '<div class="bk-kpi" style="border-left:3px solid #D97706"><div class="kv" style="color:#D97706">' + bkNum(p) + '</div><div class="kl">Pending</div></div>' +
-            '<div class="bk-kpi" style="border-left:3px solid #7E57C2"><div class="kv">' + bkNum(t) + '</div><div class="kl">Total</div></div>' +
-            '</div>' +
-            '<div class="bk-tw"><table class="bk-t"><thead>' + header + '</thead><tbody>' + rows + '</tbody></table></div></div>';
-    });
-    document.getElementById('bkSummaryContent').innerHTML = html;
-}
-function bkSummaryToggleExpand(el, key) {
-    _bkSummaryExpanded[key] = !_bkSummaryExpanded[key];
-    bkRenderSummaryMonth();
-}
-function bkRenderSources(r) {
-    let sa = r.enquiryAnalysis || {};
-    let kpis = [
-        { l:'Total Sources', v:sa.totalSources, c:'blue' }, { l:'Unknown/Missing', v:sa.unknownCount, c:'warn' }
-    ];
-    document.getElementById('bkSrcKpis').innerHTML = kpis.map(k => '<div class="bk-kpi '+k.c+'"><div class="kl">'+k.l+'</div><div class="kv">'+bkNum(k.v)+'</div></div>').join('');
-
-    let sources = (sa.sources || []).slice(0,12);
-    if (_bkCharts.src) _bkCharts.src.destroy();
-    let sc = document.getElementById('bkSrcChart');
-    let colors2 = ['#7C3AED','#10B981','#3B82F6','#F59E0B','#EF4444','#EC4899','#6366F1','#8B5CF6','#14B8A6','#F97316','#64748B','#84CC16'];
-    if (sc) _bkCharts.src = new Chart(sc.getContext('2d'), {
-        type:'bar', data:{ labels:sources.map(s=>s.source), datasets:[{ data:sources.map(s=>s.bookings), backgroundColor:colors2.slice(0,sources.length), borderRadius:4 }] },
-        options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{grid:{color:'rgba(255,255,255,.04)'}},y:{grid:{display:false}}} }
-    });
-
-    document.getElementById('bkSrcTable').innerHTML = '<table class="bk-t"><thead><tr><th>Source</th><th class="r">Bookings</th><th class="r">%</th><th class="r">Delivered</th><th class="r">Cancelled</th><th class="r">Pending</th></tr></thead><tbody>' +
-        (sa.sources||[]).map(s => '<tr><td>'+bkEsc(s.source)+'</td><td class="r">'+bkNum(s.bookings)+'</td><td class="r">'+s.pct.toFixed(1)+'%</td><td class="r">'+bkNum(s.delivered)+'</td><td class="r">'+bkNum(s.cancelled)+'</td><td class="r">'+bkNum(s.pending)+'</td></tr>').join('') +
-        '</tbody></table>';
-}
-
-// ═══════ BOOKING AGEING ═══════
-let _bkAgeData = null, _bkAgeDrillRows = [], _bkAgeChartMode = 'count', _bkAgeChart = null;
-function bkRenderAgeing(r) {
-    _bkAgeData = r.ageing;
-    if (!r.ageing || !r.ageing.buckets) return;
-    let age = r.ageing, kpis = age.kpis;
-    document.getElementById('bkAgeFilters').style.display = '';
-    let fo = age.filterOptions || {};
-    function fillSel(id, arr) { let el = document.getElementById(id); if (!el) return; el.innerHTML = '<option value="">' + el.options[0].text + '</option>'; arr.forEach(v => { el.innerHTML += '<option value="' + bkEsc(v) + '">' + bkEsc(v) + '</option>'; }); }
-    fillSel('bkAgeFamily', fo.families || []); fillSel('bkAgeModel', fo.models || []);
-    fillSel('bkAgeStatus', fo.statuses || []); fillSel('bkAgeSource', fo.enquirySources || []);
-    fillSel('bkAgeType', fo.enquiryTypes || []); fillSel('bkAgeTestRide', fo.testRides || []);
-    fillSel('bkAgeFinancer', fo.financers || []); fillSel('bkAgeSalesperson', fo.salespersons || []);
-    bkAgeRenderKpis(kpis);
-    bkAgeRenderTable(age.buckets);
-    bkAgeRenderChart(age.buckets);
-    bkAgeRenderInsights(age.insights || []);
-    document.getElementById('bkAgeDrilldown').style.display = 'none';
-}
-function bkAgeRenderKpis(k) {
-    let cards = [
-        { l:'Total Active', v:k.totalActive, c:'', icon:'' },
-        { l:'180+ Days Active', v:k.extremeActive, c:k.extremeActive > 0 ? 'red' : '', icon:'', cls:k.extremeActive > 0 ? 'bk-age-kpi-red' : '' },
-        { l:'90+ Days Active', v:k.highRiskActive, c:k.highRiskActive > 0 ? 'warn' : '', icon:'' },
-        { l:'Avg Active Age', v:k.avgActiveAge + ' days', c:'', icon:'' },
-        { l:'Median Active Age', v:k.medianActiveAge + ' days', c:'', icon:'' },
-        { l:'Oldest Active', v:k.oldestActive + ' days', c:k.oldestActive > 180 ? 'red' : '', icon:'' }
-    ];
-    document.getElementById('bkAgeKpis').innerHTML = cards.map(c => {
-        let cls = c.c ? ' ' + c.c : '';
-        let style = c.cls ? ' style="border-left:3px solid ' + (c.c === 'red' ? '#DC2626' : c.c === 'warn' ? '#F59E0B' : 'var(--accent)') + '"' : '';
-        return '<div class="bk-kpi' + cls + '"' + style + '><div class="kl">' + c.l + '</div><div class="kv' + (c.cls ? ' ' + c.cls : '') + '">' + (typeof c.v === 'number' ? bkNum(c.v) : bkEsc(c.v)) + '</div></div>';
-    }).join('');
-}
-function bkAgeRenderTable(buckets) {
-    let total = buckets.reduce((s, b) => s + b.total, 0);
-    let totalActive = buckets.reduce((s, b) => s + b.active, 0);
-    let html = '<table class="bk-age-table"><thead><tr><th>Age Bucket</th><th style="text-align:right">Total</th><th style="text-align:right">Active</th><th style="text-align:right">Delivered</th><th style="text-align:right">Cancelled</th><th style="text-align:right">% of Total</th><th style="text-align:right">% of Active</th><th style="text-align:left">Distribution</th><th>Risk</th></tr></thead><tbody>';
-    buckets.forEach(b => {
-        let riskLabel = { normal:'Normal', monitor:'Monitor', attention:'Attention', high:'High Risk', critical:'Critical', extreme:'Extremely Critical' }[b.risk] || b.risk;
-        let barPct = total > 0 ? (b.total / total * 100) : 0;
-        let barColor = b.color || '#7E57C2';
-        let clickable = b.active > 0 ? ' class="bk-age-clickable" onclick="bkAgeDrill(\'' + b.label + '\')"' : '';
-        html += '<tr>';
-        html += '<td style="font-weight:600"' + clickable + '>' + bkEsc(b.label) + '</td>';
-        html += '<td style="text-align:right;font-weight:600">' + bkNum(b.total) + '</td>';
-        html += '<td style="text-align:right;color:#D97706;font-weight:600">' + bkNum(b.active) + '</td>';
-        html += '<td style="text-align:right;color:#16A34A">' + bkNum(b.delivered) + '</td>';
-        html += '<td style="text-align:right;color:#DC2626">' + bkNum(b.cancelled) + '</td>';
-        html += '<td style="text-align:right">' + b.pctTotal.toFixed(1) + '%</td>';
-        html += '<td style="text-align:right">' + b.pctActive.toFixed(1) + '%</td>';
-        html += '<td><div class="bk-age-bar"><div class="bk-age-bar-fill" style="width:' + barPct + '%;background:' + barColor + '"></div></div></td>';
-        html += '<td><span class="bk-age-risk ' + b.risk + '">' + riskLabel + '</span></td>';
-        html += '</tr>';
-    });
-    html += '<tr class="bk-age-total"><td>Total</td><td style="text-align:right">' + bkNum(total) + '</td><td style="text-align:right;color:#D97706;font-weight:600">' + bkNum(totalActive) + '</td><td style="text-align:right;color:#16A34A">' + bkNum(buckets.reduce((s,b)=>s+b.delivered,0)) + '</td><td style="text-align:right;color:#DC2626">' + bkNum(buckets.reduce((s,b)=>s+b.cancelled,0)) + '</td><td style="text-align:right">100.0%</td><td style="text-align:right">100.0%</td><td></td><td></td></tr>';
-    html += '</tbody></table>';
-    document.getElementById('bkAgeTable').innerHTML = html;
-}
-function bkAgeRenderChart(buckets) {
-    if (_bkAgeChart) { _bkAgeChart.destroy(); _bkAgeChart = null; }
-    let labels = buckets.map(b => b.label);
-    let datasets;
-    if (_bkAgeChartMode === 'active') {
-        datasets = [{ label:'Active', data: buckets.map(b => b.active), backgroundColor: buckets.map(b => b.color + 'CC'), borderRadius:3 }];
-    } else if (_bkAgeChartMode === 'pct') {
-        let total = buckets.reduce((s,b)=>s+b.total,0) || 1;
-        datasets = [{ label:'% of Total', data: buckets.map(b => +(b.total/total*100).toFixed(1)), backgroundColor: buckets.map(b => b.color + 'CC'), borderRadius:3 }];
-    } else {
-        datasets = [
-            { label:'Delivered', data: buckets.map(b => b.delivered), backgroundColor:'#16A34A99', borderRadius:3 },
-            { label:'Active', data: buckets.map(b => b.active), backgroundColor:'#D9770699', borderRadius:3 },
-            { label:'Cancelled', data: buckets.map(b => b.cancelled), backgroundColor:'#DC262699', borderRadius:3 }
-        ];
-    }
-    let sc = document.getElementById('bkAgeChart');
-    if (!sc) return;
-    _bkAgeChart = new Chart(sc.getContext('2d'), {
-        type:'bar', data:{ labels, datasets },
-        options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
-            plugins:{ legend:{ display: _bkAgeChartMode === 'count', position:'bottom', labels:{boxWidth:12,font:{size:11}} } },
-            scales:{ x:{ stacked:true, grid:{color:'rgba(255,255,255,.04)'}, title:{display:_bkAgeChartMode==='pct',text:'%'} }, y:{ stacked:true, grid:{display:false} } }
         }
     });
 }
-function bkAgeChartMode(mode, btn) {
-    _bkAgeChartMode = mode;
-    document.querySelectorAll('.bk-age-mode-btn').forEach(b => b.classList.remove('active'));
-    if (btn) btn.classList.add('active');
-    if (_bkAgeData) bkAgeRenderChart(_bkAgeData.buckets);
-}
-function bkAgeRenderInsights(insights) {
-    document.getElementById('bkAgeInsights').innerHTML = insights.map(i => '<div class="bk-age-insight"><span class="icon">' + i.icon + '</span><div class="msg"><strong>' + bkEsc(i.title) + '</strong> ' + bkEsc(i.message) + '</div></div>').join('');
-}
-function bkAgeApply() {
-    if (!_bkAgeData || !_bkAgeData.drillDown) return;
-    let rows = _bkAgeData.drillDown;
-    let fv = (id) => { let el = document.getElementById(id); return el ? el.value : ''; };
-    let fam = fv('bkAgeFamily'), mod = fv('bkAgeModel'), st = fv('bkAgeStatus');
-    let src = fv('bkAgeSource'), typ = fv('bkAgeType'), tr = fv('bkAgeTestRide');
-    let fin = fv('bkAgeFinancer'), sp = fv('bkAgeSalesperson');
-    if (fam) rows = rows.filter(r => r.family === fam);
-    if (mod) rows = rows.filter(r => r.model === mod);
-    if (st) rows = rows.filter(r => r.status === st);
-    if (src) rows = rows.filter(r => r.enquirySource === src);
-    if (typ) rows = rows.filter(r => r.enquiryType === typ);
-    if (tr) rows = rows.filter(r => r.testRide === tr);
-    if (fin) rows = rows.filter(r => r.financer === fin);
-    if (sp) rows = rows.filter(r => r.salesperson === sp);
-    let buckets = [
-        { label:'0-30 Days', min:0, max:30, risk:'normal', color:'#16A34A' },
-        { label:'31-60 Days', min:31, max:60, risk:'monitor', color:'#16A34A' },
-        { label:'61-90 Days', min:61, max:90, risk:'attention', color:'#EAB308' },
-        { label:'91-120 Days', min:91, max:120, risk:'high', color:'#F97316' },
-        { label:'121-180 Days', min:121, max:180, risk:'critical', color:'#DC2626' },
-        { label:'180+ Days', min:181, max:Infinity, risk:'extreme', color:'#DC2626' }
-    ];
-    let result = buckets.map(b => {
-        let br = rows.filter(r => r.ageDays >= b.min && r.ageDays <= b.max);
-        let active = br.filter(r => r.isActive);
-        return { ...b, total: br.length, active: active.length, delivered: br.filter(r=>r.status==='delivered').length, cancelled: br.filter(r=>r.status==='cancelled').length, pctTotal: 0, pctActive: 0 };
+function bkRenderBacklog(pb){
+    let sub = document.getElementById('bkMwBacklogSub');
+    let c = document.getElementById('bkMwBacklogChart');
+    if (!pb) return;
+    if (sub) sub.textContent = pb.totalOpen + ' bookings are open right now. ' + pb.extreme + ' of them (' + pb.pctExtreme + '%) have been sitting for over 180 days \u2014 these are the ones most likely to walk away or cancel if nobody follows up. This is the single most actionable chart on this page.';
+    if (!c) return;
+    if (_bkCharts.mwBacklog) _bkCharts.mwBacklog.destroy();
+    let labels = pb.buckets.map(b=> b.label);
+    let data = pb.buckets.map(b=> b.count);
+    let colors = pb.buckets.map(b=> b.color);
+    _bkCharts.mwBacklog = new Chart(c.getContext('2d'), {
+        type:'bar',
+        data:{ labels, datasets:[{ data, backgroundColor:colors, borderRadius:4, borderSkipped:false }] },
+        options:{
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:(ctx)=> ctx.parsed.y + ' bookings (' + pb.buckets[ctx.dataIndex].pct + '%)' } } },
+            scales:{ x:{ grid:{display:false} }, y:{ beginAtZero:true, grid:{color:'rgba(0,0,0,.06)'}, ticks:{precision:0} } }
+        }
     });
-    let totalFiltered = result.reduce((s,b)=>s+b.total,0);
-    let totalActiveFiltered = result.reduce((s,b)=>s+b.active,0);
-    result.forEach(b => { b.pctTotal = totalFiltered ? +(b.total/totalFiltered*100).toFixed(1) : 0; b.pctActive = totalActiveFiltered ? +(b.active/totalActiveFiltered*100).toFixed(1) : 0; });
-    let activeAges = rows.filter(r => r.isActive).map(r => r.ageDays).sort((a,b)=>a-b);
-    let avgAge = activeAges.length ? Math.round(activeAges.reduce((s,v)=>s+v,0)/activeAges.length) : 0;
-    let medAge = activeAges.length ? (activeAges.length%2 ? activeAges[Math.floor(activeAges.length/2)] : Math.round((activeAges[activeAges.length/2-1]+activeAges[activeAges.length/2])/2)) : 0;
-    let oldestAge = activeAges.length ? activeAges[activeAges.length-1] : 0;
-    let extremeCount = rows.filter(r => r.isActive && r.ageDays > 180).length;
-    let highRiskCount = rows.filter(r => r.isActive && r.ageDays > 90).length;
-    bkAgeRenderKpis({ totalActive: totalActiveFiltered, extremeActive: extremeCount, highRiskActive: highRiskCount, avgActiveAge: avgAge, medianActiveAge: medAge, oldestActive: oldestAge });
-    bkAgeRenderTable(result);
-    bkAgeRenderChart(result);
-    let insights = [];
-    if (extremeCount > 0) insights.push({ type:'critical', icon:'\uD83D\uDD34', title:'Critical: 180+ Day Bookings', message: extremeCount + ' active booking' + (extremeCount>1?'s are':' is') + ' older than 180 days.' });
-    if (highRiskCount > totalActiveFiltered * 0.3 && totalActiveFiltered > 0) insights.push({ type:'high', icon:'\uD83D\uDFE0', title:'Operational Risk', message: Math.round(highRiskCount/totalActiveFiltered*100) + '% of active bookings (' + highRiskCount + ') are older than 90 days.' });
-    if (avgAge > 90) insights.push({ type:'warning', icon:'\u26A0\uFE0F', title:'High Average Age', message: 'Average active booking age is ' + avgAge + ' days.' });
-    if (totalActiveFiltered > 0) insights.push({ type:'info', icon:'\uD83D\uDCCC', title:'Recommended Action', message: 'Prioritize the ' + extremeCount + ' oldest bookings and assign an owner.' });
-    bkAgeRenderInsights(insights);
 }
-function bkAgeResetFilters() {
-    ['bkAgeFamily','bkAgeModel','bkAgeStatus','bkAgeSource','bkAgeType','bkAgeTestRide','bkAgeFinancer','bkAgeSalesperson'].forEach(id => { let el = document.getElementById(id); if (el) el.value = ''; });
-    bkAgeApply();
-}
-function bkAgeToggleFilters() {
-    let f = document.getElementById('bkAgeFilters');
-    let btn = document.getElementById('bkAgeFilterBtn');
-    let show = f.style.display === 'none';
-    f.style.display = show ? '' : 'none';
-    if (btn) btn.textContent = show ? 'Hide Filters' : 'Show Filters';
-}
-function bkAgeDrill(bucketLabel) {
-    if (!_bkAgeData || !_bkAgeData.drillDown) return;
-    let fv = (id) => { let el = document.getElementById(id); return el ? el.value : ''; };
-    let rows = _bkAgeData.drillDown.filter(r => r.bucket === bucketLabel);
-    let fam = fv('bkAgeFamily'), mod = fv('bkAgeModel'), st = fv('bkAgeStatus');
-    let src = fv('bkAgeSource'), typ = fv('bkAgeType'), tr = fv('bkAgeTestRide');
-    let fin = fv('bkAgeFinancer'), sp = fv('bkAgeSalesperson');
-    if (fam) rows = rows.filter(r => r.family === fam);
-    if (mod) rows = rows.filter(r => r.model === mod);
-    if (st) rows = rows.filter(r => r.status === st);
-    if (src) rows = rows.filter(r => r.enquirySource === src);
-    if (typ) rows = rows.filter(r => r.enquiryType === typ);
-    if (tr) rows = rows.filter(r => r.testRide === tr);
-    if (fin) rows = rows.filter(r => r.financer === fin);
-    if (sp) rows = rows.filter(r => r.salesperson === sp);
-    _bkAgeDrillRows = rows;
-    document.getElementById('bkAgeDrillTitle').textContent = bucketLabel + ' — ' + rows.length + ' bookings';
-    document.getElementById('bkAgeDrilldown').style.display = '';
-    bkAgeDrillRender();
-}
-function bkAgeDrillRender() {
-    let rows = _bkAgeDrillRows.slice();
-    let sort = (document.getElementById('bkAgeDrillSort') || {}).value || 'age-desc';
-    let search = ((document.getElementById('bkAgeDrillSearch') || {}).value || '').toLowerCase();
-    if (search) rows = rows.filter(r => (r.customer || '').toLowerCase().includes(search) || (r.bookingNumber || '').toLowerCase().includes(search) || (r.model || '').toLowerCase().includes(search));
-    if (sort === 'age-desc') rows.sort((a,b) => b.ageDays - a.ageDays);
-    else if (sort === 'age-asc') rows.sort((a,b) => a.ageDays - b.ageDays);
-    else if (sort === 'model') rows.sort((a,b) => (a.model||'').localeCompare(b.model||''));
-    else if (sort === 'status') rows.sort((a,b) => (a.status||'').localeCompare(b.status||''));
-    else if (sort === 'salesperson') rows.sort((a,b) => (a.salesperson||'').localeCompare(b.salesperson||''));
-    else if (sort === 'delivery') rows.sort((a,b) => (a.deliveryDate||'').localeCompare(b.deliveryDate||''));
-    let html = '<table class="bk-age-table"><thead><tr><th>Customer</th><th>Booking No</th><th>Model</th><th>Booking Date</th><th style="text-align:right">Age (Days)</th><th>Status</th><th>Delivery Date</th><th>Salesperson</th><th>Source</th></tr></thead><tbody>';
-    rows.forEach(r => {
-        let stCls = r.status === 'delivered' ? 'color:#16A34A' : r.status === 'cancelled' ? 'color:#DC2626' : 'color:#D97706';
-        html += '<tr class="bk-age-drill-row"><td>' + bkEsc(r.customer) + '</td><td>' + bkEsc(r.bookingNumber) + '</td><td>' + bkEsc(r.model) + '</td><td>' + bkEsc(r.bookingDate) + '</td><td style="text-align:right;font-weight:600">' + r.ageDays + '</td><td style="' + stCls + ';font-weight:600">' + bkEsc(r.rawStatus || r.status) + '</td><td>' + bkEsc(r.deliveryDate) + '</td><td>' + bkEsc(r.salesperson) + '</td><td>' + bkEsc(r.enquirySource) + '</td></tr>';
+function bkRenderSlowest(list){
+    let c = document.getElementById('bkMwSlowestChart');
+    if (!c || !list.length) return;
+    if (_bkCharts.mwSlowest) _bkCharts.mwSlowest.destroy();
+    let top = list.slice(0,8);
+    let labels = top.map(m=> m.family);
+    let bookings = top.map(m=> m.bookings);
+    let avgDays = top.map(m=> m.avgDays);
+    _bkCharts.mwSlowest = new Chart(c.getContext('2d'), {
+        type:'bar',
+        data:{
+            labels,
+            datasets:[
+                { type:'bar', label:'Bookings', data:bookings, backgroundColor:'#2F5D3A', borderRadius:4, yAxisID:'y' },
+                { type:'line', label:'Avg days', data:avgDays, borderColor:'#B8922E', backgroundColor:'rgba(184,146,46,.15)', tension:0.3, pointRadius:4, pointBackgroundColor:'#B8922E', borderWidth:2, yAxisID:'y1' }
+            ]
+        },
+        options:{
+            responsive:true, maintainAspectRatio:false,
+            interaction:{mode:'index', intersect:false},
+            plugins:{ legend:{ position:'bottom', labels:{boxWidth:12,font:{size:11}} } },
+            scales:{
+                y:{ type:'linear', position:'left', beginAtZero:true, grid:{color:'rgba(0,0,0,.06)'}, ticks:{precision:0}, title:{display:true,text:'Bookings'} },
+                y1:{ type:'linear', position:'right', beginAtZero:true, grid:{display:false}, ticks:{precision:0}, title:{display:true,text:'Avg days'} },
+                x:{ grid:{display:false} }
+            }
+        }
     });
-    html += '</tbody></table>';
-    document.getElementById('bkAgeDrillTable').innerHTML = html;
 }
-function bkAgeCloseDrilldown() { document.getElementById('bkAgeDrilldown').style.display = 'none'; }
-
+function bkRenderLead(list){
+    let c = document.getElementById('bkMwLeadChart');
+    if (!c || !list.length) return;
+    if (_bkCharts.mwLead) _bkCharts.mwLead.destroy();
+    let top = list.slice(0,8);
+    let labels = top.map(s=> s.source);
+    let bookings = top.map(s=> s.bookings);
+    let conv = top.map(s=> s.conversion);
+    _bkCharts.mwLead = new Chart(c.getContext('2d'), {
+        type:'bar',
+        data:{
+            labels,
+            datasets:[
+                { label:'Enquiries', data:bookings, backgroundColor:'#2E4A62', borderRadius:4 }
+            ]
+        },
+        options:{
+            indexAxis:'y',
+            responsive:true, maintainAspectRatio:false,
+            plugins:{
+                legend:{display:false},
+                tooltip:{ callbacks:{ label:(ctx)=> ctx.parsed.x + ' bookings, ' + conv[ctx.dataIndex] + '% converted' } }
+            },
+            scales:{
+                x:{ beginAtZero:true, grid:{color:'rgba(0,0,0,.06)'}, ticks:{precision:0} },
+                y:{ grid:{display:false} }
+            }
+        }
+    });
+}
+function bkRenderModule(list){
+    let c = document.getElementById('bkMwModuleChart');
+    if (!c || !list.length) return;
+    if (_bkCharts.mwModule) _bkCharts.mwModule.destroy();
+    let labels = list.map(m=> m.module);
+    let delivered = list.map(m=> m.pctDelivered);
+    let cancelled = list.map(m=> m.pctCancelled);
+    let pending = list.map(m=> m.pctPending);
+    _bkCharts.mwModule = new Chart(c.getContext('2d'), {
+        type:'bar',
+        data:{
+            labels,
+            datasets:[
+                { label:'Delivered', data:delivered, backgroundColor:'#2F5D3A', stack:'s' },
+                { label:'Cancelled', data:cancelled, backgroundColor:'#7A2E2E', stack:'s' },
+                { label:'Pending', data:pending, backgroundColor:'#CBD5E1', stack:'s' }
+            ]
+        },
+        options:{
+            indexAxis:'y',
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{ position:'bottom', labels:{boxWidth:12,font:{size:11}} } },
+            scales:{
+                x:{ stacked:true, max:100, grid:{color:'rgba(0,0,0,.06)'}, ticks:{ callback:(v)=> v+'%' } },
+                y:{ stacked:true, grid:{display:false} }
+            }
+        }
+    });
+}
+function bkRenderCallList(list, pb){
+    _bkCallRows = list || [];
+    let sub = document.getElementById('bkMwCallSub');
+    if (sub) sub.textContent = 'All ' + _bkCallRows.length + ' open bookings, sorted so the most overdue calls are at the top. Rows in red are 180+ days old. Type in the box to filter by name, booking number, or model.';
+    bkCallFilter();
+}
+function bkCallFilter(){
+    let q = (document.getElementById('bkCallFilter')?.value||'').toLowerCase().trim();
+    let rows = _bkCallRows;
+    if (q) rows = rows.filter(r=> (r.customer||'').toLowerCase().includes(q) || (r.bookingNumber||'').toLowerCase().includes(q) || (r.model||'').toLowerCase().includes(q) );
+    let body = document.getElementById('bkCallBody');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:#6B5E4F">No bookings match filter</td></tr>'; return; }
+    body.innerHTML = rows.map(r=>{
+        let cls = r.ageDays >= 180 ? ' class="old"' : '';
+        return '<tr'+cls+'><td>'+bkEsc(r.bookingNumber)+'</td><td>'+bkEsc(r.customer)+'</td><td>'+bkEsc(r.phone)+'</td><td>'+bkEsc(r.model)+'</td><td>'+bkEsc(r.bookingDate)+'</td><td style="text-align:right;font-weight:600">'+r.ageDays+'</td><td>'+bkEsc(r.status)+'</td></tr>';
+    }).join('');
+}
 function bkNum(v) { return v == null ? '-' : typeof v === 'number' ? v.toLocaleString('en-IN') : v; }
 function bkEsc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+
 
 // ═══════ BOOKING UPLOAD ═══════
 const BK_HEADERS = ['Booking Number','BookingDate','Model Name','State','City','PostalID','SapParentCode','Dealer','DealerName','CustomerName','PhoneNo','Enquirymodels','EnquiryDate','PrimaryEnquirySource','TestRideTaken','Status','InvoiceNumber','EnquiryNumber','BookingStatusDate','invoicedDate','ModelCode','Family','FinancerName','offerdate','TentativeDelDays','CancellationDate','CancellationReason','Bookingmail','Enquirymail','DeliveryDate','CurrentFourWheeler','CurrentTwoWheeler','SaleAmount','TypeOfEnquiry','OwnershipStatus','EnquiryNumber2','INSNumber','InvoiceType','BookingFinancer','Sub Family'];
