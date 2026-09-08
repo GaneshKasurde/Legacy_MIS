@@ -689,6 +689,126 @@
         "swatch": null
       },
       "match_type": "auto"
+    },
+    "HIMALAYAN KAZA BROWN C23": {
+      "model": "Himalayan",
+      "variant": "Kaza Brown C23",
+      "images": {
+        "name": "Kaza Brown C23",
+        "studio": "/images/himalayan_Kaza_Brown_C23-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "CLASSIC 350 STEALTH BLACK A5": {
+      "model": "Classic 350",
+      "variant": "Stealth Black A5",
+      "images": {
+        "name": "Stealth Black A5",
+        "studio": "/images/classic_350_stealth_black_A5-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "CLASSIC 350 MEDALLION BRONZE A5": {
+      "model": "Classic 350",
+      "variant": "Medallion Bronze A5",
+      "images": {
+        "name": "Medallion Bronze A5",
+        "studio": "/images/classic_350_medallion_bronze_A5-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "CLASSIC 350 EMERALD GREEN A5": {
+      "model": "Classic 350",
+      "variant": "Emerald Green A5",
+      "images": {
+        "name": "Emerald Green A5",
+        "studio": "/images/classic_350_emerald_green_A5-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "METEOR 350 STELLAR MATT GREY C6": {
+      "model": "Meteor 350",
+      "variant": "Stellar Matte Grey C6",
+      "images": {
+        "name": "Stellar Matte Grey C6",
+        "studio": "/images/meteor_350_stellar_matte_grey_C6-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "CLASSIC 350 MEDALLION BRONZE C6": {
+      "model": "Classic 350",
+      "variant": "Medallion Bronze C6",
+      "images": {
+        "name": "Medallion Bronze C6",
+        "studio": "/images/classic_350_medallion_bronze_C6-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "INTERCEPTOR BEAR 650 WHITE 249": {
+      "model": "Interceptor Bear 650",
+      "variant": "White 249",
+      "images": {
+        "name": "White 249",
+        "studio": "/images/interceptor_bear_650_white_249-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "METEOR 350 SUPERNOVA BLACK C6": {
+      "model": "Meteor 350",
+      "variant": "Supernova Black C6",
+      "images": {
+        "name": "Supernova Black C6",
+        "studio": "/images/meteor_350_supernova_black_C6-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "METEOR 350 STELLAR MARINE BLUE C6": {
+      "model": "Meteor 350",
+      "variant": "Stellar Marine Blue C6",
+      "images": {
+        "name": "Stellar Marine Blue C6",
+        "studio": "/images/meteor_350_stellar_marine_blue_C6-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "GUERRILLA 450 APEX RED C11": {
+      "model": "Guerrilla 450",
+      "variant": "Apex Red C11",
+      "images": {
+        "name": "Apex Red C11",
+        "studio": "/images/guerrilla_450_apex_red_c11-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "BULLET 350 THE STANDARD BLACK C85": {
+      "model": "Bullet 350",
+      "variant": "Mid Standard Black C85",
+      "images": {
+        "name": "Mid Standard Black C85",
+        "studio": "/images/bullet_350_mid_standard_black_C85-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
+    },
+    "SCRAM 440 TRAIL GREEN N": {
+      "model": "Scram 440",
+      "variant": "Trail Green N",
+      "images": {
+        "name": "Trail Green N",
+        "studio": "/images/Royal_Enfield_Scram_440_Trail_Green_N-removebg-preview.png",
+        "swatch": null
+      },
+      "match_type": "manual"
     }
   },
   "unmatched": [],

@@ -4392,6 +4392,7 @@ const imagePrefixToModel = {
     'interceptor_650': 'Interceptor 650',
     'meteor_350': 'Meteor 350',
     'scram_440': 'Scram 440',
+    'royal_enfield_scram_440': 'Scram 440',
     'shotgun_650': 'Shotgun 650',
     'super_meteor_650': 'Super Meteor 650',
 };
