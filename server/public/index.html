@@ -10450,6 +10450,9 @@ let deterrentsOn = false;
 let guardAttempts = 0;
 const GUARD_LIMIT = 5;
 let guardAutoDismiss = null;
+function isOwner() {
+    return !!(AUTH && AUTH.user && (AUTH.user.role === 'superadmin' || AUTH.user.email === 'ganeshkasurde26@gmail.com'));
+}
 function guardCurrentPage() {
     let lbl = document.getElementById('pageLabel');
     return lbl ? (lbl.textContent || '').trim() || 'Dashboard' : 'Dashboard';
@@ -10498,8 +10501,8 @@ async function guardLog(kind) {
 }
 async function guardTrigger(kind) {
     if (!deterrentsOn) return;
-    // ganesh is exempt from screenshot/print limits
-    if (AUTH && AUTH.user && AUTH.user.email === 'ganeshkasurde26@gmail.com') return;
+    // owner / superadmin is exempt from screenshot/print limits
+    if (isOwner()) return;
     if (kind === 'blur') {
         guardLog('blur');
         return;
@@ -10522,6 +10525,7 @@ function onBlur() {
 function startDeterrents() {
     if (deterrentsOn) return;
     deterrentsOn = true;
+    if (isOwner()) return;
     document.addEventListener('visibilitychange', onBlur);
     window.addEventListener('blur', onBlur);
     document.addEventListener('contextmenu', function(e) { e.preventDefault(); return false; });

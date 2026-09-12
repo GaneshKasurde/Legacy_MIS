@@ -534,8 +534,8 @@ const GUARD_LIMIT = 5;
 const GUARD_WINDOW_H = 24;
 app.post('/api/security/guard-event', async (req, res) => {
     try {
-        // ganesh is superadmin - exempt from screenshot limit
-        if (req.auth && req.auth.email === 'ganeshkasurde26@gmail.com') {
+        // owner / superadmin is exempt from the screenshot deterrent
+        if (req.auth && (req.auth.role === 'superadmin' || req.auth.email === 'ganeshkasurde26@gmail.com')) {
             return res.json({ ok: true, attempts: 0, locked: false });
         }
         const kind = ['screenshot', 'print', 'blur'].includes(String((req.body || {}).kind)) ? String((req.body || {}).kind) : 'screenshot';
