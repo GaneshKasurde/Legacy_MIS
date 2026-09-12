@@ -1595,6 +1595,16 @@ body { -webkit-user-select:none; -moz-user-select:none; user-select:none; }
 img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto; }
 ::selection { background:transparent; }
 @media print { body { display:none !important; } }
+/* ── Anti-screenshot watermark (clients) ── */
+#guardWatermark { position:fixed; inset:0; z-index:8000; pointer-events:none; display:none; overflow:hidden; }
+#guardWatermark.on { display:block; }
+#guardWatermark .wm-tile {
+    position:absolute; top:0; left:0; will-change:transform;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='220'><text x='140' y='120' font-size='13' fill='rgba(185,95,40,0.10)' font-family='Arial' text-anchor='middle' font-weight='bold' transform='rotate(-24 140 120)'>CONFIDENTIAL &#183; DO NOT SHARE</text></svg>");
+    background-repeat:repeat; background-size:280px 220px; width:100%; height:100%;
+}
+#guardWatermark { background-color:rgba(244,240,232,0.06); }
+@media print { #guardWatermark { display:none !important; } }
 </style>
 </head>
 <body>
@@ -1623,6 +1633,9 @@ img, svg, canvas { -webkit-user-drag:none; user-select:none; pointer-events:auto
     <button class="gm-btn" onclick="dismissGuardModal()">OK</button>
   </div>
 </div>
+
+<!-- SCREENSHOT WATERMARK (clients / non-owner) -->
+<div id="guardWatermark"><div class="wm-tile"></div></div>
 
 <!-- HEADER -->
 <div class="header">
@@ -10259,6 +10272,8 @@ function showApp() {
     let sec = document.getElementById('secMenuItem');
     let isAdmin = AUTH.user && AUTH.user.role === 'superadmin';
     if (sec) sec.style.display = isAdmin ? '' : 'none';
+    let wm = document.getElementById('guardWatermark');
+    if (wm) wm.classList.toggle('on', !isOwner());
     startDeterrents();
 }
 
@@ -10327,6 +10342,8 @@ async function authLogout() {
     AUTH.user = null;
     let lb = document.getElementById('logoutBtn');
     if (lb) lb.style.display = 'none';
+    let wm = document.getElementById('guardWatermark');
+    if (wm) wm.classList.remove('on');
     stopDeterrents();
     guardAttempts = 0;
     if (AUTH.cloud) {
@@ -10450,6 +10467,7 @@ let deterrentsOn = false;
 let guardAttempts = 0;
 const GUARD_LIMIT = 5;
 let guardAutoDismiss = null;
+let guardBlurCooldown = 0;
 function isOwner() {
     return !!(AUTH && AUTH.user && (AUTH.user.role === 'superadmin' || AUTH.user.email === 'ganeshkasurde26@gmail.com'));
 }
@@ -10486,6 +10504,20 @@ function showGuardModal(kind, locked, attempts) {
     if (guardAutoDismiss) clearTimeout(guardAutoDismiss);
     guardAutoDismiss = setTimeout(dismissGuardModal, 6000);
 }
+function showGuardBlurModal() {
+    let m = document.getElementById('guardModal');
+    if (!m) return;
+    let title = document.getElementById('guardModalTitle');
+    let msg = document.getElementById('guardModalMsg');
+    let at = document.getElementById('guardModalAttempt');
+    if (title) title.textContent = 'Attention';
+    if (msg) msg.textContent = 'The dashboard cannot tell whether you are taking a screenshot or switching windows. Either way, screenshots are not allowed and every focus change is logged.';
+    if (at) at.textContent = 'Screenshot/print attempts that reach the limit will end your session.';
+    m.classList.remove('locked');
+    m.classList.add('visible');
+    if (guardAutoDismiss) clearTimeout(guardAutoDismiss);
+    guardAutoDismiss = setTimeout(dismissGuardModal, 6000);
+}
 async function guardLog(kind) {
     try {
         let r = await fetch('/api/security/guard-event', {
@@ -10505,6 +10537,11 @@ async function guardTrigger(kind) {
     if (isOwner()) return;
     if (kind === 'blur') {
         guardLog('blur');
+        let now = Date.now();
+        if (now - guardBlurCooldown > 20000) {
+            guardBlurCooldown = now;
+            showGuardBlurModal();
+        }
         return;
     }
     guardAttempts++;
@@ -10520,7 +10557,7 @@ async function guardTrigger(kind) {
 }
 function onBlur() {
     if (!deterrentsOn) return;
-    if (document.hidden) guardTrigger('blur');
+    guardTrigger('blur');
 }
 function startDeterrents() {
     if (deterrentsOn) return;
