@@ -643,6 +643,13 @@ function readConfig() {
             cfg.database.ssl = true;
         }
     }
+    if (cfg.database && cfg.database.server) {
+        let norm = String(cfg.database.server).trim().replace(/^mysq1/i, 'mysql');
+        if (norm !== cfg.database.server) {
+            cfg.database.server = norm;
+            cfg.database._hostCorrected = true;
+        }
+    }
     return cfg;
 }
 
@@ -1352,7 +1359,8 @@ app.post('/api/select-database', async (req, res) => {
 });
 
 app.get('/api/deploy-mode', (req, res) => {
-    res.json({ cloud: (process.env.DEPLOY_MODE === 'cloud') });
+    let cfg = readConfig();
+    res.json({ cloud: (process.env.DEPLOY_MODE === 'cloud'), hostCorrected: !!(cfg.database && cfg.database._hostCorrected) });
 });
 
 app.get('/api/status', async (req, res) => {

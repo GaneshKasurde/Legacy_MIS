@@ -20,6 +20,7 @@ class _database {
     constructor() {
         try {
             this.config = JSON.parse(fs.readFileSync('./config.json', 'utf8'))['database'];
+            this.config.server = (this.config.server || '').trim().replace(/^mysq1/i, 'mysql');
         } catch (err) {
             logger.logError('database()', err);
             throw err;

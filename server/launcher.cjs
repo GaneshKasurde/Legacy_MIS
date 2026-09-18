@@ -35,7 +35,11 @@ function findConfig() {
 }
 
 function readConfig() {
-    try { return JSON.parse(fs.readFileSync(findConfig(), 'utf8')); }
+    try {
+        let cfg = JSON.parse(fs.readFileSync(findConfig(), 'utf8'));
+        if (cfg.database && cfg.database.server) cfg.database.server = String(cfg.database.server).trim().replace(/^mysq1/i, 'mysql');
+        return cfg;
+    }
     catch { return { database: {}, tally: {} }; }
 }
 
