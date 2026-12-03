@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="590" viewBox="0 0 1500 590">
+  <rect width="1500" height="590" fill="#f5f7fb"/>
+  <text x="58" y="66" font-family="Arial,sans-serif" font-size="31" font-weight="700" fill="#142137">Missing vehicle photo → AI preview workflow</text>
+  <text x="58" y="99" font-family="Arial,sans-serif" font-size="17" fill="#56657a">The site never substitutes a photo from another variant. Generated previews are visibly labelled.</text>
+  <g font-family="Arial,sans-serif">
+    <g fill="#fff" stroke="#d6deeb" stroke-width="2">
+      <rect x="58" y="153" width="252" height="190" rx="17"/>
+      <rect x="348" y="153" width="252" height="190" rx="17"/>
+      <rect x="638" y="153" width="252" height="190" rx="17"/>
+      <rect x="928" y="153" width="252" height="190" rx="17"/>
+      <rect x="1218" y="153" width="224" height="190" rx="17"/>
+    </g>
+    <g fill="#142137" font-size="21" font-weight="700">
+      <text x="82" y="202">1  Match check</text>
+      <text x="372" y="202">2  Create draft</text>
+      <text x="662" y="202">3  Review</text>
+      <text x="952" y="202">4  Display</text>
+      <text x="1242" y="202">5  Replace</text>
+    </g>
+    <g fill="#56657a" font-size="16">
+      <text x="82" y="241">Look up exact model,</text><text x="82" y="266">variant and colour in</text><text x="82" y="291">approved photos.</text>
+      <text x="372" y="241">Use a saved prompt and</text><text x="372" y="266">reference image. Store</text><text x="372" y="291">result as a draft.</text>
+      <text x="662" y="241">Check model and colour.</text><text x="662" y="266">Owner approves the</text><text x="662" y="291">preview before use.</text>
+      <text x="952" y="241">Show in Sales hero with</text><text x="952" y="266">a visible “AI preview”</text><text x="952" y="291">badge.</text>
+      <text x="1242" y="241">Swap in a real photo</text><text x="1242" y="266">when one is available.</text>
+    </g>
+    <g fill="#d19d2e"><path d="M320 248l18 0-8-8m8 8l-8 8"/><path d="M610 248l18 0-8-8m8 8l-8 8"/><path d="M900 248l18 0-8-8m8 8l-8 8"/><path d="M1190 248l18 0-8-8m8 8l-8 8"/></g>
+    <rect x="58" y="393" width="1384" height="126" rx="17" fill="#172235"/>
+    <text x="82" y="435" fill="#fff" font-size="20" font-weight="700">What happens in the software</text>
+    <text x="82" y="468" fill="#d6e0ef" font-size="16">Missing image → labelled placeholder immediately → draft generation in background → owner review → approved AI preview or real photo.</text>
+    <text x="82" y="495" fill="#d6e0ef" font-size="16">Generation key stays in server secrets. The client browser never sees it. Failed jobs keep the placeholder.</text>
+  </g>
+</svg>

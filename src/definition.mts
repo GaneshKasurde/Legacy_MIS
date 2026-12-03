@@ -3,7 +3,7 @@ export interface connectionConfig {
     server: string;
     port: number;
     schema: string;
-    ssl: boolean;
+    ssl: boolean | { ca: string };
     username: string;
     password: string;
     loadmethod: string;
@@ -18,6 +18,7 @@ export interface tallyConfig {
     sync: string; // [ full / incremental ]
     batchsize: number;
     frequency: number; // in minutes
+    timeout?: number;
     company: string;
 }
 

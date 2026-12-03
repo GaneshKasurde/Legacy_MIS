@@ -1,4 +1,20 @@
 # Tally to Database Server: Data Loader Utility
+
+For this project's Docker-free Cloudflare Worker and D1 deployment, see [cloudflare/README.md](cloudflare/README.md). The dashboard now uses local SQLite for Scan and testing; the standalone command-line loader below retains its database drivers.
+
+## Local review and manual publishing
+
+Run `node server/index.mjs` from this folder and open `http://localhost:3001`.
+
+- Scan exports the selected Tally company and monthly P&L stock, then commits them to `.local/tally.sqlite` in one transaction. A failed scan keeps the previous local database.
+- Dashboard, Sales, P&L and other local reports query that SQLite file. Local mode does not connect to Aiven or D1.
+- Settings → Cloud Deployment shows the saved company, last scan and last successful publish. Review locally before choosing **Publish to Cloudflare**.
+- Publish freezes the reviewed scan from SQLite and sends it to the configured D1 database. It does not scan Tally again or read the mutable CSV workspace. Its comparison baseline remains separate from the local report database.
+- Publishing financial data and deploying website code are separate actions. Cloud website visits still use D1's read quota.
+- The local Scan currently holds one selected company. Select one company at a time; a successful scan replaces the active company's local Tally data.
+
+The existing Scan JSON exports and the local publish snapshots are kept on this PC. No cloud publish runs automatically at startup or during report testing.
+
 ![logo](https://excelkida.com/image/github/tally-database-loader.png)
 
 
@@ -357,3 +373,8 @@ Bug fixes or enhancements from various contributors
 * When multiple companies are selected in Tally &amp; specific company name is specified in config.json, it has been observed that in a rare case (especially on Windows Server), Tally fails to fetch data from that target company &amp; internally produces an error that specified company is not loaded.
 * It has been observed that sometimes when Tally remain running for several days on PC then in a rare case Tally fails to return back updated / latest data (especially on Windows Server) &amp; you may have to restart Tally.
 * If you have configured automatic sync of data via Windows Task Schedular, then make sure you don't log-off, but just disconnect as Tally is graphical based software.
+# Vehicle images on the local Tally site
+
+Open **Settings → Image generation** on `http://localhost:3001`. Choose OpenAI or Google Gemini and save that provider's image API key on this computer. Keys are separate. Enter the exact Tally item name and add a manufacturer reference photo. You can approve the original photo immediately or generate a draft with the selected provider. Drafts from both providers remain available for comparison. Compare colour, trim, logos, and labels with the original before approving one. An AI draft is always labelled as an illustration in Sales. Keys and unapproved photos stay in the ignored `.local` folder; only approved images and their manifest are copied into `Final_Images` for site deployment. This workflow does not read or write Cloudflare D1.
+
+For Gemini, choose an image model in the same tab. A successful key connection only checks authentication; Google's free tier may provide zero quota for image models even when text models are available. The original photo can be reviewed and approved without generation.

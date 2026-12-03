@@ -1,18 +1,44 @@
 import express from 'express';
+import { buildARAP } from './arap-report.mjs';
+import { buildPLReport, totalPLReport, classifyPL, exclusiveEndDate } from './pl-report.mjs';
 import path from 'path';
 import http from 'http';
-import { spawn, execSync } from 'child_process';
-import { fileURLToPath } from 'url';
+import { spawn, spawnSync, execSync } from 'child_process';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { createRequire } from 'module';
 import mysql from 'mysql2/promise';
-import sharp from 'sharp';
+import { D1BridgePool } from './d1-bridge-pool.mjs';
+import { D1DirectPool } from './d1-direct-pool.mjs';
+import { companyWorkspace } from './company-workspace.mjs';
+import { debtorCustomerRows } from './sundry-debtors.mjs';
 import createInsightsModule from './insights.mjs';
 import { hashSecret, verifySecret, sha256, newToken, generateOtp, isCloudMode, clientIp, parseDevice, deviceFingerprint, sendOtpEmail, sendNewDeviceEmail, testGmailConnection } from './auth.mjs';
 import { kindeConfigured, startKindeFlow, completeKindeFlow, kindeLogoutUrl, publicSiteUrl } from './kinde.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const require = createRequire(import.meta.url);
+const serverModuleUrl = import.meta.url || 'file:///bundle/server/index.mjs';
+const __dirname = globalThis.__TALLY_WORKER_ENV ? '/bundle/server' : path.dirname(fileURLToPath(serverModuleUrl));
+const require = createRequire(serverModuleUrl);
 const fs = require('fs');
+
+const localCompany = !globalThis.__TALLY_WORKER_ENV && !isCloudMode() && process.env.TALLY_LOCAL_COMPANY
+    ? companyWorkspace(path.resolve(__dirname,'..'), process.env.TALLY_LOCAL_COMPANY) : null;
+const localDatabaseFile = path.join(localCompany?.directory || path.resolve(__dirname,'..','.local'), 'tally.sqlite');
+async function verifyLocalCompany(tally = {}) {
+    const { verifyTallyCompany } = await import(pathToFileURL(path.resolve(__dirname,'..','cloudflare','provision-company.mjs')).href);
+    const plan = localCompany?.plan || { tallyName:'LEGACY AUTOMOTIVE', tallyHost:tally.server || 'localhost', tallyPort:Number(tally.port) || 9000 };
+    const guid = await verifyTallyCompany(plan, fetch, { scoped:true });
+    if (localCompany && guid !== localCompany.tallyGuid) throw new Error(`Tally has a different company ID for ${localCompany.plan.tallyName}. Open the registered company and retry.`);
+    return guid;
+}
+let localStoragePromise;
+async function localStorage() {
+    if (globalThis.__TALLY_WORKER_ENV || isCloudMode()) throw new Error('Local SQLite is available on the Tally computer only.');
+    if (!localStoragePromise) localStoragePromise = import(pathToFileURL(path.join(__dirname,'local-database.mjs')).href).then(module => {
+        module.initializeLocalDatabase(localDatabaseFile);
+        return module;
+    }).catch(error => { localStoragePromise = null; throw error; });
+    return localStoragePromise;
+}
 
 const app = express();
 app.set('trust proxy', true);
@@ -20,12 +46,28 @@ app.use(express.json({ limit: '100mb' }));
 app.use((req, res, next) => { try { const h = req.headers.cookie; req.cookies = {}; if (h) for (const pair of h.split(';')) { const i = pair.indexOf('='); if (i > 0) req.cookies[pair.slice(0, i).trim()] = decodeURIComponent(pair.slice(i + 1).trim()); } } catch {} next(); });
 app.use((req, res, next) => { if (req.path.endsWith('.html') || req.path === '/' || req.path === '') { res.set('Cache-Control', 'no-cache, no-store, must-revalidate'); } next(); });
 app.use((req, res, next) => { const origin = req.headers.origin; if (!origin || origin === 'null') { res.setHeader('Access-Control-Allow-Origin', '*'); } else if (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) { res.setHeader('Access-Control-Allow-Origin', origin); } else if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); } res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type'); if (req.method === 'OPTIONS') return res.sendStatus(200); next(); });
-app.use(express.static(path.join(__dirname, 'public')));
+if (!globalThis.__TALLY_WORKER_ENV) app.use(express.static(path.join(__dirname, 'public')));
 const reImageDir = path.join(__dirname, '..', 'Final_Images');
 app.use('/images', requireAuth);
 app.use('/bg', requireAuth);
-app.use('/images', express.static(reImageDir));
-app.use('/bg', express.static(path.join(__dirname, '..', 'Backgrond Image')));
+if (globalThis.__TALLY_WORKER_ENV) {
+    const serveAsset = async (req, res) => {
+        try {
+            const assetUrl = new URL(req.originalUrl, 'https://assets.internal');
+            const asset = await globalThis.__TALLY_WORKER_ENV.ASSETS.fetch(new Request(assetUrl));
+            const contentType = asset.headers.get('content-type') || '';
+            if (!asset.ok || contentType.includes('text/html')) return res.sendStatus(404);
+            res.status(asset.status).set('Content-Type', contentType).send(Buffer.from(await asset.arrayBuffer()));
+        } catch (error) {
+            res.status(500).json({ error: error.message });
+        }
+    };
+    app.use('/images', serveAsset);
+    app.use('/bg', serveAsset);
+} else {
+    app.use('/images', express.static(reImageDir));
+    app.use('/bg', express.static(path.join(__dirname, '..', 'Backgrond Image')));
+}
 
 // ── Auth: allowlisted email + OTP login (cloud mode only) ──────────
 const AUTH_TABLES_SQL = `
@@ -146,7 +188,7 @@ function rateLimit(key, windowMs, max) {
     rateMap.set(key, rec);
     return true;
 }
-setInterval(() => {
+if (!globalThis.__TALLY_WORKER_ENV) setInterval(() => {
     const now = Date.now();
     for (const [k, v] of rateMap) {
         v.wins = v.wins.filter(w => now - w < 3600000);
@@ -166,8 +208,7 @@ function authCookieOptions() {
 
 function allowlistFromFile() {
     try {
-        const raw = fs.readFileSync(path.join(__dirname, 'allowlist.json'), 'utf8');
-        const parsed = JSON.parse(raw);
+        const parsed = globalThis.__TALLY_ALLOWLIST || JSON.parse(fs.readFileSync(path.join(__dirname, 'allowlist.json'), 'utf8'));
         if (!Array.isArray(parsed.users)) return [];
         return parsed.users.filter(u => u && u.email).map((u, i) => ({
             id: -(i + 1),
@@ -240,7 +281,21 @@ async function findSession(token) {
 }
 
 async function requireAuth(req, res, next) {
-    if (!isCloudMode()) return next();
+    if (!isCloudMode() && !globalThis.__TALLY_WORKER_ENV) return next();
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access_v2') {
+        const email = String(req.headers['x-tally-access-email'] || '').toLowerCase().trim();
+        const role = String(req.headers['x-tally-access-role'] || '');
+        if (!email || !['admin', 'owner', 'viewer'].includes(role)) return res.status(403).json({ error: 'Access denied.' });
+        req.auth = { email, name: email, role };
+        return next();
+    }
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access') {
+        const email = String(req.headers['x-tally-access-email'] || '').toLowerCase().trim();
+        const user = email ? await findUserByEmail(email) : null;
+        if (!user || !user.is_active) return res.status(403).json({ error: 'This email is not approved for the dashboard.' });
+        req.auth = { userId: user.id, email: user.email, name: user.name, role: user.role || 'client' };
+        return next();
+    }
     const full = req.baseUrl + req.path;
     if (full.startsWith('/api/login/') || full === '/api/auth/status' || full === '/api/logout' || full === '/api/deploy-mode') return next();
     const token = (req.cookies && req.cookies.auth) || req.headers['x-auth-token'] || '';
@@ -262,12 +317,32 @@ async function requireAuth(req, res, next) {
 }
 
 function requireSuperAdmin(req, res, next) {
-    if (!isCloudMode()) return next();
-    if (!req.auth || req.auth.role !== 'superadmin') return res.status(403).json({ error: 'Forbidden' });
+    if (!isCloudMode() && !globalThis.__TALLY_WORKER_ENV) return next();
+    if (!req.auth || !['admin', 'superadmin', 'owner'].includes(req.auth.role)) return res.status(403).json({ error: 'Forbidden' });
     next();
 }
 
+app.use('/api/access', async (req,res,next) => {
+    if (globalThis.__TALLY_WORKER_ENV || isCloudMode()) return next();
+    try {
+        if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return res.status(403).json({error:'Manage local access from this computer only.'});
+        const localUrl = new URL('http://' + req.get('host'));
+        if (!['localhost','127.0.0.1','[::1]'].includes(localUrl.hostname)) return res.status(403).json({error:'Open the local dashboard using localhost.'});
+        if (req.get('origin') && new URL(req.get('origin')).origin !== localUrl.origin) return res.status(403).json({error:'Cross-origin request denied.'});
+        const module = await import('./local-access.mjs');
+        const response = await module.localAccessRequest(req, path.resolve(__dirname,'..'), localCompany);
+        res.status(response.status).type('application/json').send(await response.text());
+    } catch(error) { res.status(500).json({error:error.message}); }
+});
+
+app.get('/api/access/users', requireSuperAdmin, (req, res) => {
+    const users = allowlistFromFile();
+    if (!users) return res.status(500).json({ error: 'Approved user list is unavailable.' });
+    res.json({ users: users.map(({ email, name, role }) => ({ email, name, role })) });
+});
+
 app.post('/api/login/request', async (req, res) => {
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access') return res.sendStatus(404);
     try {
         const email = String((req.body || {}).email || '').toLowerCase().trim();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
@@ -301,6 +376,7 @@ app.post('/api/login/request', async (req, res) => {
 });
 
 app.post('/api/login/verify', async (req, res) => {
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access') return res.sendStatus(404);
     try {
         const email = String((req.body || {}).email || '').toLowerCase().trim();
         const otp = String((req.body || {}).otp || '').trim();
@@ -371,13 +447,24 @@ app.post('/api/logout', async (req, res) => {
 });
 
 app.get('/api/auth/status', async (req, res) => {
-    if (!isCloudMode()) return res.json({ cloud: false, authenticated: false });
+    if (!isCloudMode() && !globalThis.__TALLY_WORKER_ENV) return res.json({ cloud: false, authenticated: false });
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access_v2') {
+        const email = String(req.headers['x-tally-access-email'] || '').toLowerCase().trim();
+        const role = String(req.headers['x-tally-access-role'] || '');
+        return res.json({ cloud: true, authenticated: !!email, user: email ? { email, name: email, role } : null, provider: 'Cloudflare Access' });
+    }
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access') {
+        const email = String(req.headers['x-tally-access-email'] || '').toLowerCase().trim();
+        const user = email ? await findUserByEmail(email) : null;
+        return res.json({ cloud: true, authenticated: !!(user && user.is_active), user: user && user.is_active ? { email: user.email, name: user.name, role: user.role || 'client' } : null, provider: 'Cloudflare Access' });
+    }
     const token = (req.cookies && req.cookies.auth) || '';
     const sess = await findSession(token);
     res.json({ cloud: true, authenticated: !!sess, user: sess ? { email: sess.email, name: sess.name, role: sess.role || 'client' } : null });
 });
 
 app.get('/api/kinde-debug', (req, res) => {
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access') return res.sendStatus(404);
     res.json({
         domain: process.env.KINDE_DOMAIN || 'MISSING',
         clientId: process.env.KINDE_CLIENT_ID ? process.env.KINDE_CLIENT_ID.slice(0, 8) + '...' : 'MISSING',
@@ -390,6 +477,10 @@ app.get('/api/kinde-debug', (req, res) => {
 });
 
 // ── Kinde sign-in (cloud mode) ─────────────────────────────────
+app.use('/auth/kinde', (_req, res, next) => {
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access') return res.sendStatus(404);
+    next();
+});
 function decodeDeviceParam(raw) {
     if (!raw) return null;
     try {
@@ -478,6 +569,33 @@ app.get('/auth/kinde/logout', async (req, res) => {
 
 app.use('/api', requireAuth);
 
+app.post('/api/ai-insights', async (req, res) => {
+    const ai = globalThis.__TALLY_WORKER_ENV?.AI;
+    if (!ai) return res.status(503).json({ error: 'Cloudflare Workers AI is unavailable.' });
+    const prompt = String(req.body?.prompt || '').slice(0, 5000);
+    if (!prompt || prompt.length < 20) return res.status(400).json({ error: 'A data summary is required.' });
+    try {
+        const result = await ai.run('@cf/meta/llama-3.1-8b-instruct-fp8-fast', {
+            messages: [
+                { role: 'system', content: 'You are a concise analyst for an Indian automotive dealership. All monetary amounts are INR, never USD. Opening and closing stock amounts are money, not unit counts. Use only supplied data. Do not claim a trend, increase, decrease, margin, or cause unless the data supports it. Never invent figures.' },
+                { role: 'user', content: prompt },
+            ],
+            max_tokens: 700,
+        });
+        res.json({ text: String(result?.response || '') });
+    } catch (error) {
+        console.error('Workers AI error:', error.message);
+        res.status(502).json({ error: 'Cloudflare AI could not generate insights.' });
+    }
+});
+
+if (globalThis.__TALLY_WORKER_ENV) {
+    const localTallyRoutes = ['/api/debug-tally', '/api/test-tally', '/api/scan', '/api/scan-stream', '/api/scan-all'];
+    app.use(localTallyRoutes, (_req, res) => res.status(501).json({
+        error: 'Tally scanning requires a connector running on the Tally computer. Cloudflare cannot reach a private Tally installation directly.'
+    }));
+}
+
 app.get('/api/me', (req, res) => {
     res.json({ email: req.auth ? req.auth.email : null, name: req.auth ? req.auth.name : null, role: req.auth ? req.auth.role : null });
 });
@@ -513,6 +631,7 @@ app.get('/api/security/logins', requireSuperAdmin, async (req, res) => {
 });
 
 app.post('/api/logout-all', requireSuperAdmin, async (req, res) => {
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access') return res.status(409).json({ error: 'Sessions are managed by Cloudflare Access.' });
     try {
         let p = await getPool();
         if (p) await p.query('DELETE FROM app_sessions WHERE user_id != ?', [req.auth.userId]);
@@ -521,6 +640,7 @@ app.post('/api/logout-all', requireSuperAdmin, async (req, res) => {
 });
 
 app.post('/api/security/revoke', requireSuperAdmin, async (req, res) => {
+    if (globalThis.__TALLY_WORKER_ENV?.AUTH_MODE === 'access') return res.status(409).json({ error: 'Sessions are managed by Cloudflare Access.' });
     try {
         const token = String((req.body || {}).token || '');
         let p = await getPool();
@@ -579,6 +699,14 @@ app.get('/api/vehicle-image/hero', async (req, res) => {
         if (!file) return res.status(400).json({ error: 'file query param required' });
         let safeFile = path.basename(file);
 
+        if (globalThis.__TALLY_WORKER_ENV) {
+            const assetUrl = new URL('/images/' + encodeURIComponent(safeFile), 'https://assets.internal');
+            const asset = await globalThis.__TALLY_WORKER_ENV.ASSETS.fetch(new Request(assetUrl));
+            if (!asset.ok || (asset.headers.get('content-type') || '').includes('text/html')) return res.sendStatus(404);
+            return res.status(asset.status).set('Content-Type', asset.headers.get('content-type') || 'image/png')
+                .send(Buffer.from(await asset.arrayBuffer()));
+        }
+
         // Check cache
         if (compositeCache.has(safeFile)) {
             return res.type('png').send(compositeCache.get(safeFile));
@@ -591,6 +719,7 @@ app.get('/api/vehicle-image/hero', async (req, res) => {
 
         // Load background + vehicle, composite
         let vehicleBuf = fs.readFileSync(vehiclePath);
+        const sharp = require(['sh', 'arp'].join(''));
         let vMeta = await sharp(vehicleBuf).metadata();
         let w = vMeta.width, h = vMeta.height;
 
@@ -620,6 +749,13 @@ app.get('/api/vehicle-image/hero', async (req, res) => {
 });
 
 function findConfig() {
+    if (localCompany) {
+        const file = path.join(localCompany.directory,'local-config.json');
+        const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')).tally : {};
+        const { tallyName, tallyHost, tallyPort } = localCompany.plan;
+        return { database:{ technology:'json', schema:'legacy_automotive' }, tally:{ ...saved,
+            definition:'tally-export-config.yaml', server:tallyHost, port:tallyPort, company:tallyName, frequency:0, sync:'full', batchsize:5000 } };
+    }
     let dirs = [__dirname, path.join(__dirname, '..'), process.cwd()];
     for (let d of dirs) {
         let f = path.join(d, 'config.json');
@@ -630,7 +766,7 @@ function findConfig() {
 
 function readConfig() {
     let cfg = findConfig() || { database: {}, tally: {} };
-    let hasEnv = process.env.DB_HOST || process.env.DB_PORT || process.env.DB_SCHEMA || process.env.DB_USER || process.env.DB_PASSWORD;
+    let hasEnv = process.env.DB_HOST || process.env.DB_PORT || process.env.DB_SCHEMA || process.env.DB_USER || process.env.DB_PASSWORD || process.env.DB_TECHNOLOGY;
     if (hasEnv) {
         cfg.database = cfg.database || {};
         if (process.env.DB_HOST) cfg.database.server = process.env.DB_HOST;
@@ -639,8 +775,9 @@ function readConfig() {
         if (process.env.DB_USER) cfg.database.username = process.env.DB_USER;
         if (process.env.DB_PASSWORD) cfg.database.password = process.env.DB_PASSWORD;
         cfg.database.technology = process.env.DB_TECHNOLOGY || cfg.database.technology || 'mysql';
-        if (process.env.DB_SSL === '1' || /aivencloud\.com/i.test(String(process.env.DB_HOST || ''))) {
-            cfg.database.ssl = true;
+        if (process.env.DB_SSL === '0') cfg.database.ssl = false;
+        else if (process.env.DB_SSL === '1' || /aivencloud\.com/i.test(String(process.env.DB_HOST || ''))) {
+            cfg.database.ssl = cfg.database.ssl || true;
         }
     }
     if (cfg.database && cfg.database.server) {
@@ -653,7 +790,37 @@ function readConfig() {
     return cfg;
 }
 
+function localCloudSiteUrl() {
+    if (localCompany) return localCompany.plan.siteUrl;
+    // The local dashboard is a read-only view of the Worker deployment target.
+    // Read the same Wrangler file used by the Publish flow so it cannot show a
+    // stale hard-coded workers.dev address after a custom domain is adopted.
+    try {
+        const file = path.join(__dirname, '..', 'cloudflare', 'wrangler.access-v2.jsonc');
+        const match = fs.readFileSync(file, 'utf8').match(/"SITE_URL"\s*:\s*"([^"]+)"/);
+        if (match?.[1]) return match[1];
+    } catch {}
+    return 'https://legacy-automotive-access-v2.analysis-lodha-global.workers.dev';
+}
+
+function databaseSslOptions(databaseConfig) {
+    if (!databaseConfig.ssl) return undefined;
+    let ca = process.env.DB_SSL_CA || (typeof databaseConfig.ssl === 'object' ? databaseConfig.ssl.ca : '');
+    if (typeof ca === 'string' && ca && !ca.includes('-----BEGIN CERTIFICATE-----')) {
+        const candidates = [path.resolve(ca), path.resolve(__dirname, '..', ca)];
+        const caFile = candidates.find(candidate => fs.existsSync(candidate));
+        if (!caFile) throw new Error('Database CA certificate not found: ' + ca);
+        ca = fs.readFileSync(caFile, 'utf8');
+    }
+    return { rejectUnauthorized: true, ...(ca ? { ca } : {}) };
+}
+
 function writeConfig(cfg) {
+    if (localCompany) {
+        const { fromdate, todate } = cfg.tally || {};
+        fs.writeFileSync(path.join(localCompany.directory,'local-config.json'), JSON.stringify({ tally:{ fromdate, todate } }));
+        return;
+    }
     let dirs = [__dirname, path.join(__dirname, '..'), process.cwd()];
     for (let d of dirs) {
         let f = path.join(d, 'config.json');
@@ -679,8 +846,8 @@ function detectMonth(dateStr) {
 const VIEW_SQL = `CREATE OR REPLACE VIEW vw_invoice_summary AS
 WITH inv AS (
   SELECT v.guid,
-    CASE WHEN v.voucher_type = 'Sales' THEN v.voucher_number
-      WHEN v.voucher_type LIKE 'Journal%' OR v.voucher_type LIKE 'Purchase%' THEN
+    CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') THEN v.voucher_number
+      WHEN v.voucher_type LIKE 'Journal%' OR v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN
         CASE WHEN v.reference_number IS NOT NULL AND v.reference_number != ''
           THEN v.reference_number ELSE v.voucher_number END
       ELSE v.voucher_number END AS invoice,
@@ -745,7 +912,36 @@ LEFT JOIN mst_ledger l ON i.party_name = l.name`;
 let pool;
 let dbSchema;
 
+// Cloudflare Worker variables are provided on the Worker env binding, not
+// necessarily on process.env. Prefer the binding when deciding the database
+// driver so cloud reports always use D1 rather than a stale local connector.
+function usesD1() {
+    return !!globalThis.__TALLY_WORKER_ENV?.TALLY_DB ||
+        String(globalThis.__TALLY_WORKER_ENV?.DB_TECHNOLOGY || process.env.DB_TECHNOLOGY || '').toLowerCase() === 'd1';
+}
+
+function createDatabasePool(options = {}) {
+    if (!globalThis.__TALLY_WORKER_ENV && !isCloudMode()) throw new Error('Local mode uses SQLite. Cloud database connections are disabled.');
+    if (usesD1()) {
+        if (globalThis.__TALLY_WORKER_ENV?.TALLY_DB) {
+            return new D1DirectPool({ schema: options.database || dbSchema || process.env.DB_SCHEMA });
+        }
+        return new D1BridgePool({ schema: options.database || dbSchema || process.env.DB_SCHEMA });
+    }
+    return mysql.createPool(options);
+}
+
 async function getPool() {
+    if (!globalThis.__TALLY_WORKER_ENV && !isCloudMode()) {
+        if (!pool) {
+            const storage = await localStorage();
+            const { LocalReportPool } = await import(pathToFileURL(path.join(__dirname,'local-report-pool.mjs')).href);
+            pool = new LocalReportPool(localDatabaseFile, storage.LOCAL_SCHEMA, { readOnly:false });
+            dbSchema = storage.LOCAL_SCHEMA;
+            await pool.query(VIEW_SQL);
+        }
+        return pool;
+    }
     if (pool) {
         try { await pool.query('SELECT 1'); return pool; } catch (e) {
             if (e.message && e.message.includes('closed')) { try { await pool.end(); } catch {} pool = null; }
@@ -755,10 +951,11 @@ async function getPool() {
     try {
         let cfg = readConfig().database;
         if (dbSchema) cfg.schema = dbSchema;
-        pool = mysql.createPool({
+        else if (cfg.schema) dbSchema = cfg.schema;
+        pool = createDatabasePool({
             host: cfg.server, port: cfg.port, database: cfg.schema,
             user: cfg.username, password: cfg.password,
-            ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+            ssl: databaseSslOptions(cfg),
             waitForConnections: true, connectionLimit: 5, connectTimeout: 5000
         });
         await pool.query('SELECT 1');
@@ -790,7 +987,7 @@ async function getPool() {
         pool = null;
         try {
             let cfg = readConfig().database;
-            let tmp = mysql.createPool({ host: cfg.server, port: cfg.port, user: cfg.username, password: cfg.password, ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
+            let tmp = createDatabasePool({ host: cfg.server, port: cfg.port, database: cfg.schema, user: cfg.username, password: cfg.password, ssl: databaseSslOptions(cfg), connectionLimit: 2, connectTimeout: 5000 });
             let [candidates] = await tmp.query("SELECT TABLE_SCHEMA s FROM information_schema.TABLES WHERE TABLE_NAME = 'trn_voucher' AND TABLE_SCHEMA NOT IN ('mysql','information_schema','performance_schema','sys')");
             let best = { s: '', cnt: 0 };
             for (let c of candidates) {
@@ -800,10 +997,10 @@ async function getPool() {
             if (best.s) {
                 dbSchema = best.s;
                 cfg.schema = dbSchema;
-        pool = mysql.createPool({
+        pool = createDatabasePool({
             host: cfg.server, port: cfg.port, database: cfg.schema,
             user: cfg.username, password: cfg.password,
-            ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+            ssl: databaseSslOptions(cfg),
             waitForConnections: true, connectionLimit: 5, connectTimeout: 5000
         });
                 await pool.query('SELECT 1');
@@ -843,10 +1040,10 @@ async function setActiveDatabase(schemaName) {
     let cfg = readConfig().database;
     cfg.schema = schemaName;
     try {
-        pool = mysql.createPool({
+        pool = createDatabasePool({
             host: cfg.server, port: cfg.port, database: cfg.schema,
             user: cfg.username, password: cfg.password,
-            ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+            ssl: databaseSslOptions(cfg),
             waitForConnections: true, connectionLimit: 5, connectTimeout: 5000
         });
         await pool.query('SELECT 1');
@@ -880,9 +1077,51 @@ async function setActiveDatabase(schemaName) {
 
 async function query(sql, params) {
     let p = await getPool();
-    if (!p) return { data: [] };
+    if (!p) {
+        if (usesD1() || (!globalThis.__TALLY_WORKER_ENV && !isCloudMode())) throw new Error('Database connection is unavailable');
+        return { data: [] };
+    }
     try { let [rows] = params ? await p.query(sql, params) : await p.query(sql); return { data: Array.isArray(rows) ? rows : [] }; }
-    catch { return { data: [] }; }
+    catch (error) {
+        if (usesD1() || (!globalThis.__TALLY_WORKER_ENV && !isCloudMode())) throw error;
+        return { data: [] };
+    }
+}
+
+async function getTallyPLStockRows(from, to) {
+    const firstMonth = (from || '0000-00').slice(0, 7);
+    const lastMonth = (to || '9999-99').slice(0, 7);
+    let rows;
+    try {
+        const result = await query('SELECT month, from_date "from", to_date "to", opening_stock, closing_stock FROM tally_pl_stock WHERE month >= ? AND month <= ? ORDER BY month', [firstMonth,lastMonth]);
+        rows = result.data;
+    } catch (error) {
+        if (/no such table[^\n]*tally_pl_stock/i.test(error.message)) return [];
+        throw error;
+    }
+    return rows.filter(row => row.month >= firstMonth && row.month <= lastMonth).sort((a, b) => a.month.localeCompare(b.month));
+}
+
+async function getTallyPLFinancialRows(from, to) {
+    const firstMonth = (from || '0000-00').slice(0, 7);
+    const lastMonth = (to || '9999-99').slice(0, 7);
+    try {
+        const result = await query('SELECT month, from_date "from", to_date "to", sales, direct_income, purchases FROM tally_pl_financials WHERE month >= ? AND month <= ? ORDER BY month', [firstMonth,lastMonth]);
+        return result.data.filter(row => row.month >= firstMonth && row.month <= lastMonth).sort((a, b) => a.month.localeCompare(b.month));
+    } catch (error) {
+        if (/no such table[^\n]*tally_pl_financials/i.test(error.message)) return [];
+        throw error;
+    }
+}
+async function getTallyPLStock(from, to) {
+    const selected = await getTallyPLStockRows(from, to) || [];
+    if (!selected.length) return null;
+    return {
+        opening: selected[0].opening_stock == null ? null : Number(selected[0].opening_stock),
+        closing: selected[selected.length - 1].closing_stock == null ? null : Number(selected[selected.length - 1].closing_stock),
+        from: selected[0].from,
+        to: selected[selected.length - 1].to,
+    };
 }
 
 function postTallyXML(host, port, xml) {
@@ -1085,6 +1324,10 @@ app.get('/api/debug-db', async (req, res) => {
 
 app.post('/api/test-tally', async (req, res) => {
     let { host = 'localhost', port = 9000 } = req.body || {};
+    if (localCompany) {
+        host = localCompany.plan.tallyHost;
+        port = localCompany.plan.tallyPort;
+    }
     let xml = '<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>TallyDatabaseLoaderColl</ID></HEADER><BODY><DESC><TDL><TDLMESSAGE><COLLECTION NAME="TallyDatabaseLoaderColl"><TYPE>Company</TYPE><FETCH>Name,BooksFrom,AltMstId,AltVchId</FETCH></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>';
     try {
         let response = await postTallyXML(host, parseInt(port) || 9000, xml);
@@ -1129,214 +1372,76 @@ app.post('/api/test-tally', async (req, res) => {
         cfg.tally = cfg.tally || {};
         cfg.tally.server = host;
         cfg.tally.port = parseInt(port) || 9000;
-        writeConfig(cfg);
-        res.json({ success: true, companies });
+        if (!localCompany) writeConfig(cfg);
+        const workspaceCompany = localCompany?.plan.tallyName || 'LEGACY AUTOMOTIVE';
+        const matchingCompany = companies.some(company => company.name.trim().toUpperCase() === workspaceCompany.trim().toUpperCase());
+        let scanIssue = !matchingCompany ? `Open ${workspaceCompany} in Tally, then test the connection again.` : '';
+        if (!scanIssue) {
+            try { await verifyLocalCompany({server:host,port}); }
+            catch (error) { scanIssue = error.message; }
+        }
+        res.json({ success: true, companies, workspaceCompany, scanIssue });
     } catch (e) {
         res.json({ success: false, error: 'Unable to connect to Tally at ' + host + ':' + port + '. Ensure Tally Prime is running and XML port is enabled.' });
     }
 });
 
-app.post('/api/scan', async (req, res) => {
+let localScanRunning = false;
+async function performLocalScan(body, progress, signal) {
+    if (globalThis.__TALLY_WORKER_ENV || isCloudMode()) throw new Error('Start Scan on the Tally computer.');
+    if (localScanRunning || localCloudSync.state === 'running') throw new Error('Wait for the current scan or publish to finish.');
+    localScanRunning = true;
     try {
-        let { companyName, fromDate, toDate } = req.body || {};
-        if (companyName) {
-            let dbName = companyName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').substring(0, 64);
-            if (!dbName) dbName = 'tally_workspace';
-            let cfg = readConfig();
-            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, ssl: cfg.database.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
-            await tmp.query('CREATE DATABASE IF NOT EXISTS `' + dbName + '`');
-            await tmp.end();
-            cfg.database.schema = dbName;
-            cfg.tally = cfg.tally || {};
-            cfg.tally.company = companyName;
-            if (fromDate) cfg.tally.fromdate = fromDate;
-            if (toDate) cfg.tally.todate = toDate;
-            writeConfig(cfg);
-            dbSchema = dbName;
-            if (pool) { try { await pool.end(); } catch {} pool = null; }
+        const config = readConfig();
+        config.tally ||= {};
+        const expectedCompany = localCompany?.plan.tallyName || 'LEGACY AUTOMOTIVE';
+        if (String(body.companyName || config.tally.company || '').trim().toUpperCase() !== expectedCompany.trim().toUpperCase()) {
+            throw new Error(`This local workspace is for ${expectedCompany}. Open the matching company workspace before scanning.`);
         }
-        let distDir = process.resourcesPath ? path.join(process.resourcesPath, 'dist') : path.join(__dirname, '..', 'dist');
-        let args = [];
-        let syncEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
-        if (process.resourcesPath) syncEnv.NODE_PATH = path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules');
-        let cp = spawn(process.execPath, [path.join(distDir, 'sync.cjs'), ...args], { cwd: path.dirname(distDir), env: syncEnv });
-        let logLines = [];
-        cp.stdout.on('data', d => { let s = d.toString().trim(); if (s) logLines.push(s); });
-        cp.stderr.on('data', d => { let s = d.toString().trim(); if (s) logLines.push('[ERR] ' + s); });
-        await new Promise((resolve, reject) => { cp.on('close', code => code === 0 ? resolve() : reject('Sync exited with code ' + code)); });
-        if (pool) { try { await pool.end(); } catch {} pool = null; }
-        if (!companyName) dbSchema = null;
-        let p = await getPool();
-        if (p) await p.query("INSERT INTO config (name, value) VALUES ('Last Sync', NOW()) ON DUPLICATE KEY UPDATE value = NOW()");
-        res.json({ success: true, log: logLines, database: dbSchema });
-    } catch (err) { res.json({ success: false, error: String(err) }); }
+        config.tally.company = expectedCompany;
+        if (localCompany) { config.tally.server = localCompany.plan.tallyHost; config.tally.port = localCompany.plan.tallyPort; }
+        if (body.fromDate) config.tally.fromdate = body.fromDate;
+        if (body.toDate) config.tally.todate = body.toDate;
+        writeConfig(config);
+        const { scanToLocalDatabase } = await import(pathToFileURL(path.join(__dirname,'local-scan.mjs')).href);
+        const result = await scanToLocalDatabase({ projectDir:path.resolve(__dirname,'..'),file:localDatabaseFile,config,progress,signal,
+            workspaceDir:localCompany ? path.join(localCompany.directory,'scan') : undefined,
+            verifyCompany:() => verifyLocalCompany(config.tally) });
+        if (pool) { await pool.end(); pool = null; }
+        return result;
+    } finally { localScanRunning = false; }
+}
+app.post('/api/scan', localSyncRequest, async (req,res) => {
+    try { const log=[]; const scan = await performLocalScan(req.body || {},line => log.push(line));res.json({success:true,log,database:'Local SQLite',scan}); }
+    catch(error) { res.status(400).json({success:false,error:error.message}); }
 });
-
-app.post('/api/scan-stream', async (req, res) => {
-    res.writeHead(200, {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        'Connection': 'keep-alive',
-        'X-Accel-Buffering': 'no'
-    });
-    const sendEvent = (event, data) => {
-        try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch {}
-    };
-    let cp;
-    let closed = false;
-    const safeEnd = () => { if (!closed) { closed = true; try { res.end(); } catch {} } };
-    const cleanup = () => { if (cp && !cp.killed) { try { cp.kill(); } catch {} } if (pool) { try { pool.end().catch(()=>{}); } catch {} pool = null; } };
-    res.on('close', () => { cleanup(); safeEnd(); });
+app.post('/api/scan-stream', localSyncRequest, async (req,res) => {
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive','X-Accel-Buffering':'no'});
+    const abort = new AbortController();
+    res.on('close',()=>{ if(!res.writableEnded) abort.abort(); });
+    const send = (event,value) => { if(!res.destroyed)res.write('event: '+event+'\ndata: '+JSON.stringify(value)+'\n\n'); };
+    let percent=2;
+    const heartbeat=setInterval(()=>{if(!res.destroyed)res.write(':heartbeat\n\n');},5000);
     try {
-        let { companyName, fromDate, toDate } = req.body || {};
-        if (companyName) {
-            let dbName = companyName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').substring(0, 64);
-            if (!dbName) dbName = 'tally_workspace';
-            let cfg = readConfig();
-            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, ssl: cfg.database.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
-            await tmp.query('CREATE DATABASE IF NOT EXISTS `' + dbName + '`');
-            await tmp.end();
-            cfg.database.schema = dbName;
-            cfg.tally = cfg.tally || {};
-            cfg.tally.company = companyName;
-            if (fromDate) cfg.tally.fromdate = fromDate;
-            if (toDate) cfg.tally.todate = toDate;
-            writeConfig(cfg);
-            dbSchema = dbName;
-            if (pool) { try { await pool.end(); } catch {} pool = null; }
-        }
-        let totalTables = 0;
-        try {
-            let cfg = readConfig();
-            let defFile = (cfg.tally && cfg.tally.definition) || 'tally-export-config.yaml';
-            for (let d of [__dirname, path.join(__dirname, '..'), process.cwd()]) {
-                let f = path.join(d, defFile);
-                if (fs.existsSync(f)) {
-                    let doc = require('js-yaml').load(fs.readFileSync(f, 'utf8'));
-                    totalTables = (doc.master || []).length + (doc.transaction || []).length;
-                    break;
-                }
-            }
-        } catch {}
-        let distDir = process.resourcesPath ? path.join(process.resourcesPath, 'dist') : path.join(__dirname, '..', 'dist');
-        let args = [];
-        let syncEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
-        if (process.resourcesPath) syncEnv.NODE_PATH = path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules');
-        cp = spawn(process.execPath, [path.join(distDir, 'sync.cjs'), ...args], { cwd: path.dirname(distDir), env: syncEnv });
-        let phase = 'init';
-        let tableIndex = 0;
-        let lastPct = 0;
-        let lastActivity = Date.now();
-        let lineCount = 0;
-        const calcPct = (line) => {
-            lastActivity = Date.now();
-            lineCount++;
-            if (/Verifying required database tables|Creating database tables/.test(line)) phase = 'verify';
-            else if (/Updating company information/.test(line)) phase = 'company';
-            else if (/Generating CSV files from Tally|Generating collections from Tally/.test(line)) { phase = 'csv_gen'; tableIndex = 0; }
-            else if (/Loading CSV files to database tables|Loading collections to database tables|Loading data into BigQuery/.test(line)) { phase = 'db_load'; tableIndex = 0; }
-            else if (/processing foreign key updates|processing voucher number updates/.test(line)) phase = 'finalize';
-            if (phase === 'csv_gen' && /saving file|syncing table/.test(line)) tableIndex++;
-            if (phase === 'db_load' && /imported/.test(line)) tableIndex++;
-            let pct;
-            switch (phase) {
-                case 'init': pct = 2; break;
-                case 'verify': pct = 5; break;
-                case 'company': pct = 12; break;
-                case 'csv_gen': pct = totalTables > 0 ? 15 + Math.min(tableIndex / totalTables, 1) * 45 : 15 + Math.min(tableIndex * 3, 57); break;
-                case 'db_load': pct = totalTables > 0 ? 60 + Math.min(tableIndex / totalTables, 1) * 30 : 60 + Math.min(tableIndex * 2, 88); break;
-                case 'finalize': pct = 92; break;
-                default: pct = 2;
-            }
-            lastPct = Math.min(Math.max(pct, lastPct), 99);
-            return lastPct;
-        };
-        sendEvent('progress', { percent: 2, message: 'Initializing...' });
-        let hb = setInterval(() => { try { res.write(':heartbeat\n\n'); } catch { clearInterval(hb); } }, 5000);
-        let activityCheck = setInterval(() => {
-            let idle = Math.round((Date.now() - lastActivity) / 1000);
-            if (idle > 60 && lineCount === 0) {
-                sendEvent('progress', { percent: lastPct, message: 'Waiting for Tally response... (' + idle + 's idle)' });
-            }
-        }, 30000);
-        cp.stdout.on('data', d => {
-            let lines = d.toString().split('\n');
-            for (let line of lines) {
-                let s = line.trim();
-                if (!s) continue;
-                sendEvent('progress', { percent: calcPct(s), message: s });
-            }
-        });
-        cp.stderr.on('data', d => {
-            let s = d.toString().trim();
-            if (s) { lastActivity = Date.now(); sendEvent('progress', { message: '[ERR] ' + s }); }
-        });
-        await new Promise((resolve, reject) => {
-            cp.on('close', code => { code === 0 ? resolve() : reject('Sync exited with code ' + code); });
-        });
-        clearInterval(hb);
-        clearInterval(activityCheck);
-        if (pool) { try { await pool.end(); } catch {} pool = null; }
-        if (!companyName) dbSchema = null;
-        let p = await getPool();
-        if (p) await p.query("INSERT INTO config (name, value) VALUES ('Last Sync', NOW()) ON DUPLICATE KEY UPDATE value = NOW()");
-        sendEvent('progress', { percent: 100, message: 'Scan completed successfully.' });
-        sendEvent('complete', { success: true, database: dbSchema });
-    } catch (err) {
-        try { sendEvent('complete', { success: false, error: String(err) }); } catch {}
-    } finally {
-        cleanup();
-        safeEnd();
-    }
+        const scan = await performLocalScan(req.body || {},message => {percent=Math.min(98,percent+1);send('progress',{percent,message});},abort.signal);
+        send('progress',{percent:100,message:'Scan saved to local SQLite. Review locally, then publish manually.'});
+        send('complete',{success:true,database:'Local SQLite',scan});
+    } catch(error) {send('complete',{success:false,error:error.message});}
+    finally {clearInterval(heartbeat);res.end();}
 });
-
-app.post('/api/scan-all', async (req, res) => {
-    try {
-        let { companies, fromDate, toDate } = req.body || {};
-        if (!companies || !companies.length) return res.json({ success: false, error: 'No companies provided' });
-        let distDir = process.resourcesPath ? path.join(process.resourcesPath, 'dist') : path.join(__dirname, '..', 'dist');
-        let syncEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
-        if (process.resourcesPath) syncEnv.NODE_PATH = path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules');
-        let results = [];
-        for (let companyName of companies) {
-            let dbName = companyName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').substring(0, 64);
-            if (!dbName) dbName = 'tally_workspace';
-            let cfg = readConfig();
-            let tmp = mysql.createPool({ host: cfg.database.server, port: cfg.database.port || 3306, user: cfg.database.username, password: cfg.database.password, ssl: cfg.database.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
-            await tmp.query('CREATE DATABASE IF NOT EXISTS `' + dbName + '`');
-            await tmp.end();
-            cfg.database.schema = dbName;
-            cfg.tally = cfg.tally || {};
-            cfg.tally.company = companyName;
-            if (fromDate) cfg.tally.fromdate = fromDate;
-            if (toDate) cfg.tally.todate = toDate;
-            writeConfig(cfg);
-            dbSchema = dbName;
-            if (pool) { try { await pool.end(); } catch {} pool = null; }
-            let cp = spawn(process.execPath, [path.join(distDir, 'sync.cjs'), '--tally-company', companyName], { cwd: path.dirname(distDir), env: syncEnv });
-            let logLines = [];
-            cp.stdout.on('data', d => { let s = d.toString().trim(); if (s) logLines.push(s); });
-            cp.stderr.on('data', d => { let s = d.toString().trim(); if (s) logLines.push('[ERR] ' + s); });
-            try {
-                await new Promise((resolve, reject) => { cp.on('close', code => code === 0 ? resolve() : reject('Sync exited with code ' + code)); });
-                results.push({ company: companyName, database: dbName, log: logLines });
-            } catch (e) {
-                results.push({ company: companyName, database: dbName, log: logLines, error: String(e) });
-            }
-        }
-        if (pool) { try { await pool.end(); } catch {} pool = null; }
-        if (results.length) dbSchema = results[results.length - 1].database;
-        let p = await getPool();
-        if (p) await p.query("INSERT INTO config (name, value) VALUES ('Last Sync', NOW()) ON DUPLICATE KEY UPDATE value = NOW()");
-        res.json({ success: true, results, database: dbSchema });
-    } catch (err) { res.json({ success: false, error: String(err) }); }
+app.post('/api/scan-all', localSyncRequest, async (req,res) => {
+    if (req.body?.companies?.length !== 1) return res.status(400).json({success:false,error:'Local SQLite holds the selected company. Select one company for Scan.'});
+    try {const scan=await performLocalScan({...req.body,companyName:req.body.companies[0]},()=>{});res.json({success:true,results:[{company:scan.company,database:'Local SQLite'}]});}
+    catch(error){res.status(400).json({success:false,error:error.message});}
 });
 
 app.get('/api/databases', async (req, res) => {
+    if (!globalThis.__TALLY_WORKER_ENV && !isCloudMode()) { const storage=await localStorage();const status=storage.localDatabaseStatus(localDatabaseFile);return res.json({databases:[{name:'Local SQLite',count:status.vouchers || 0}],active:'Local SQLite'}); }
+    if (globalThis.__TALLY_WORKER_ENV) return res.json({ databases: [{ name: dbSchema || process.env.DB_SCHEMA, count: null }], active: dbSchema || process.env.DB_SCHEMA });
     let cfg = readConfig().database;
     let tmp;
     try {
-        tmp = mysql.createPool({ host: cfg.server, port: cfg.port, user: cfg.username, password: cfg.password, ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined, connectionLimit: 2, connectTimeout: 5000 });
+        tmp = createDatabasePool({ host: cfg.server, port: cfg.port, database: cfg.schema, user: cfg.username, password: cfg.password, ssl: databaseSslOptions(cfg), connectionLimit: 2, connectTimeout: 5000 });
         await tmp.query('SELECT 1');
     } catch { return res.json({ databases: [], active: dbSchema || '' }); }
     try {
@@ -1351,6 +1456,8 @@ app.get('/api/databases', async (req, res) => {
 });
 
 app.post('/api/select-database', async (req, res) => {
+    if (!globalThis.__TALLY_WORKER_ENV && !isCloudMode()) return res.json({success:true,database:'Local SQLite'});
+    if (globalThis.__TALLY_WORKER_ENV) return res.status(400).json({ error: 'The Cloudflare D1 database is selected in the deployment configuration.' });
     let name = req.body.database;
     if (!name) return res.status(400).json({ error: 'database name required' });
     let ok = await setActiveDatabase(name);
@@ -1360,10 +1467,403 @@ app.post('/api/select-database', async (req, res) => {
 
 app.get('/api/deploy-mode', (req, res) => {
     let cfg = readConfig();
-    res.json({ cloud: (process.env.DEPLOY_MODE === 'cloud'), hostCorrected: !!(cfg.database && cfg.database._hostCorrected) });
+    const worker = globalThis.__TALLY_WORKER_ENV;
+    res.json({ cloud: (process.env.DEPLOY_MODE === 'cloud' || !!worker), authProvider: ['access','access_v2'].includes(worker?.AUTH_MODE) ? 'Cloudflare Access' : 'Kinde', accessVersion: worker?.AUTH_MODE === 'access_v2' ? 2 : 1, siteUrl: worker ? '' : localCloudSiteUrl(), workspaceName: worker?.REPORT_COMPANY_NAME || localCompany?.plan.name, companyWorkspace: !!localCompany, tallyHost:localCompany?.plan.tallyHost, tallyPort:localCompany?.plan.tallyPort, hostCorrected: !!(cfg.database && cfg.database._hostCorrected) });
+});
+
+// Publish the database populated by the existing Scan flow from this computer.
+const localCloudSync = { state: 'idle', startedAt: null, finishedAt: null, output: '', progress: null };
+function localSyncRequest(req, res, next) {
+    if (globalThis.__TALLY_WORKER_ENV || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress))
+        return res.status(403).json({ error: 'Start this upload from the Tally computer.' });
+    const origin = req.get('origin');
+    if (origin && !['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
+        return res.status(403).json({ error: 'Open the local dashboard to start the upload.' });
+    next();
+}
+// Image creation is deliberately local: neither the key nor source photos are sent to D1.
+const vehicleImageDir = path.resolve(__dirname, '..', '.local', 'vehicle-images');
+const vehicleKeyFile = path.resolve(__dirname, '..', '.local', 'image-api-key.sealed');
+const geminiVehicleKeyFile = path.resolve(__dirname, '..', '.local', 'gemini-image-api-key.sealed');
+const vehicleKeyMaster = path.resolve(__dirname, '..', '.local', 'image-key-master.bin');
+const vehicleManifestFile = path.join(reImageDir, 'approved-vehicle-images.json');
+function vehicleProvider(value) {
+    if (value === 'cloudflare') return 'cloudflare';
+    if (value === 'gemini') return 'gemini';
+    if (value === 'openai' || value === undefined || value === null || value === '') return 'openai';
+    throw new Error('Select OpenAI or Gemini as the image provider.');
+}
+function vehicleProviderKeyFile(provider) { return provider === 'cloudflare' ? path.join(path.dirname(vehicleKeyFile), 'cloudflare-image-api-key.sealed') : provider === 'gemini' ? geminiVehicleKeyFile : vehicleKeyFile; }
+const cloudImageConfigFile = path.join(path.dirname(vehicleKeyFile), 'cloudflare-image-config.json');
+function cloudImageConfig() { return fs.existsSync(cloudImageConfigFile) ? JSON.parse(fs.readFileSync(cloudImageConfigFile, 'utf8')) : {}; }
+function cloudImageHeaders(key) { const config = cloudImageConfig(); return config.authType === 'global' ? { 'X-Auth-Key': key, 'X-Auth-Email': config.email } : { Authorization: 'Bearer ' + key }; }
+function vehicleProviderKey(provider) {
+    const envKey = provider === 'cloudflare' ? process.env.CLOUDFLARE_IMAGE_API_TOKEN : provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY;
+    const keyFile = vehicleProviderKeyFile(provider);
+    return envKey || (fs.existsSync(keyFile) ? imageKey('decrypt', fs.readFileSync(keyFile, 'utf8')) : '');
+}
+function imageKey(action, value = '') {
+    const crypto = require('crypto');
+    if (action === 'encrypt') {
+        const localDir = path.dirname(vehicleKeyFile);
+        fs.mkdirSync(localDir, { recursive: true });
+        if (process.platform === 'win32') {
+            const identity = spawnSync('whoami.exe', ['/user'], { encoding: 'utf8', windowsHide: true });
+            const sid = identity.stdout.match(/S-1-5-[\d-]+/i)?.[0];
+            if (!sid) throw new Error('Could not identify the Windows user for key protection.');
+            const acl = spawnSync('icacls.exe', [localDir, '/inheritance:r', '/grant:r', `*${sid}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'], { encoding: 'utf8', windowsHide: true });
+            if (acl.status !== 0) throw new Error('Could not restrict access to the local image key folder.');
+        }
+        if (!fs.existsSync(vehicleKeyMaster)) fs.writeFileSync(vehicleKeyMaster, crypto.randomBytes(32), { mode: 0o600 });
+        const iv = crypto.randomBytes(12);
+        const cipher = crypto.createCipheriv('aes-256-gcm', fs.readFileSync(vehicleKeyMaster), iv);
+        const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+        return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
+    }
+    const bytes = Buffer.from(value, 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', fs.readFileSync(vehicleKeyMaster), bytes.subarray(0, 12));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8');
+}
+function imageRecord(name) {
+    if (!name || name.length > 180 || /[<>]/.test(name)) throw new Error('Enter a valid Tally vehicle name.');
+    const id = sha256(name.trim()).slice(0, 24);
+    fs.mkdirSync(vehicleImageDir, { recursive: true });
+    const file = path.join(vehicleImageDir, id + '.json');
+    return { id, file, data: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { name: name.trim() } };
+}
+function savedVehicleImageNames() {
+    const stored = !fs.existsSync(vehicleImageDir) ? [] : fs.readdirSync(vehicleImageDir).filter(name => name.endsWith('.json')).flatMap(file => {
+        try { const name = JSON.parse(fs.readFileSync(path.join(vehicleImageDir, file), 'utf8')).name; return typeof name === 'string' ? [name] : []; }
+        catch { return []; }
+    });
+    let mappings = {};
+    try { mappings = JSON.parse(fs.readFileSync(path.join(__dirname,'bike-name-mapping.json'),'utf8')).mappings || {}; } catch {}
+    return [...new Set([...stored,...Object.keys(mappings).filter(name => mappings[name]?.images?.studio)])];
+}
+function resolveSavedVehicleImageName(input) {
+    const normalized = value => String(value).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const query = normalized(input);
+    const names = savedVehicleImageNames();
+    const exact = names.find(name => normalized(name) === query);
+    if (exact) return exact;
+    if (query.length < 12) return input;
+    const matches = names.filter(name => normalized(name).startsWith(query));
+    return matches.length === 1 ? matches[0] : input;
+}
+function imagePublicRecord(data) {
+    const drafts = {};
+    for (const provider of ['openai','gemini','cloudflare']) if (data.drafts?.[provider] || (provider === 'openai' && data.draft)) drafts[provider] = '/api/vehicle-images/file?name=' + encodeURIComponent(data.name) + '&kind=draft&provider=' + provider;
+    return { name: data.name, reference: data.reference ? '/api/vehicle-images/file?name=' + encodeURIComponent(data.name) + '&kind=reference' : '', drafts, draftModels: data.draftModels || {}, approved: data.approved || null };
+}
+app.get('/api/vehicle-images/status', localSyncRequest, (req, res) => {
+    try { const provider = vehicleProvider(req.query.provider); res.json({ provider, keySaved: !!(fs.existsSync(vehicleProviderKeyFile(provider)) || (provider === 'cloudflare' ? process.env.CLOUDFLARE_IMAGE_API_TOKEN : provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY)), ...(provider === 'cloudflare' ? { config: cloudImageConfig() } : {}) }); }
+    catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/vehicle-images/key', localSyncRequest, (req, res) => {
+    try {
+        const provider = vehicleProvider(req.body.provider);
+        const key = String(req.body.key || '').trim();
+        if (provider === 'cloudflare') {
+            if (!/^[a-f0-9]{32}$/i.test(String(req.body.accountId || ''))) return res.status(400).json({ error: 'Enter the 32-character Cloudflare account ID.' });
+            if (req.body.authType === 'global' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(req.body.email || ''))) return res.status(400).json({ error: 'Enter the Cloudflare account email for a Global API key.' });
+            if (!/^[\x21-\x7E]{16,512}$/.test(key)) return res.status(400).json({ error: 'Enter a Cloudflare API token or key.' });
+            fs.mkdirSync(path.dirname(vehicleKeyFile), { recursive: true });
+            fs.writeFileSync(vehicleProviderKeyFile(provider), imageKey('encrypt', key), { mode: 0o600 });
+            fs.writeFileSync(cloudImageConfigFile, JSON.stringify({accountId:req.body.accountId, authType:req.body.authType === 'global' ? 'global' : 'token', email:req.body.authType === 'global' ? req.body.email : ''}));
+            return res.json({provider,keySaved:true});
+        }
+        if (provider === 'openai' ? !/^sk-[A-Za-z0-9_-]{12,}$/.test(key) : !/^[\x21-\x7E]{16,512}$/.test(key)) return res.status(400).json({ error: provider === 'gemini' ? 'Gemini key must be 16–512 characters without spaces. Google will verify it with Test connection.' : 'Enter a valid OpenAI API key.' });
+        fs.mkdirSync(path.dirname(vehicleKeyFile), { recursive: true });
+        fs.writeFileSync(vehicleProviderKeyFile(provider), imageKey('encrypt', key), { mode: 0o600 });
+        res.json({ provider, keySaved: true });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/vehicle-images/test', localSyncRequest, async (req, res) => {
+    try {
+        const provider = vehicleProvider(req.body.provider);
+        const key = vehicleProviderKey(provider);
+        if (!key) return res.status(409).json({ error: 'Save an image API key first.' });
+        const response = provider === 'cloudflare'
+            ? await fetch('https://api.cloudflare.com/client/v4/accounts/' + cloudImageConfig().accountId + '/ai/models/search', {headers:cloudImageHeaders(key),signal:AbortSignal.timeout(15000)})
+            : provider === 'gemini'
+            ? await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15000) })
+            : await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(15000) });
+        if (!response.ok) return res.status(502).json({ error: response.status === 401 ? 'The API key was rejected. Check the key and save it again.' : `Image provider returned HTTP ${response.status}.` });
+        res.json({ provider, connected: true });
+    } catch (e) { res.status(502).json({ error: 'Could not reach the image provider: ' + e.message }); }
+});
+app.get('/api/vehicle-images/item', localSyncRequest, async (req, res) => {
+    try {
+        const item = imageRecord(resolveSavedVehicleImageName(String(req.query.name || '')));
+        if (!item.data.reference) {
+            let mappings = {};
+            try { mappings = JSON.parse(fs.readFileSync(path.join(__dirname,'bike-name-mapping.json'),'utf8')).mappings || {}; } catch {}
+            const src = mappings[item.data.name]?.images?.studio;
+            if (src?.startsWith('/images/')) {
+                const file = path.join(reImageDir,path.basename(decodeURIComponent(src.slice(8))));
+                if (fs.existsSync(file)) {
+                    const sharp = require('sharp');
+                    await sharp(file).rotate().webp({quality:90}).toFile(path.join(vehicleImageDir,item.id+'-reference.webp'));
+                    item.data.reference = true;
+                    fs.writeFileSync(item.file,JSON.stringify(item.data));
+                }
+            }
+        }
+        res.set('Cache-Control','no-store').json(imagePublicRecord(item.data));
+    }
+    catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get('/api/vehicle-images/catalogue', localSyncRequest, (req, res) => res.json({ names: savedVehicleImageNames() }));
+app.get('/api/vehicle-images/file', localSyncRequest, (req, res) => {
+    try {
+        const { data, id } = imageRecord(String(req.query.name || ''));
+        const kind = req.query.kind === 'draft' ? 'draft' : 'reference';
+        const provider = vehicleProvider(req.query.provider);
+        if (kind === 'reference' ? !data.reference : !(data.drafts?.[provider] || (provider === 'openai' && data.draft))) return res.sendStatus(404);
+        const file = kind === 'reference' ? `${id}-reference.webp` : (data.drafts?.[provider] ? `${id}-draft-${provider}.webp` : `${id}-draft.webp`);
+        const imagePath = path.join(vehicleImageDir, file);
+        if (!fs.existsSync(imagePath)) return res.sendStatus(404);
+        res.set('Cache-Control', 'no-store').type('image/webp').send(fs.readFileSync(imagePath));
+    } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/vehicle-images/reference', localSyncRequest, async (req, res) => {
+    try {
+        const item = imageRecord(String(req.body.name || ''));
+        const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body.image || ''));
+        if (!match) return res.status(400).json({ error: 'Choose a PNG, JPEG, or WebP reference photo.' });
+        const bytes = Buffer.from(match[2], 'base64');
+        if (bytes.length > 8 * 1024 * 1024) return res.status(413).json({ error: 'Reference photo must be under 8 MB.' });
+        const sharp = require('sharp');
+        const meta = await sharp(bytes).metadata();
+        if (!['png','jpeg','webp'].includes(meta.format) || meta.width < 300 || meta.height < 200) throw new Error('Use a clear vehicle photo at least 300 × 200 pixels.');
+        await sharp(bytes).rotate().resize(1600, 1200, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 90 }).toFile(path.join(vehicleImageDir, item.id + '-reference.webp'));
+        item.data.reference = true;
+        item.data.draft = false;
+        item.data.drafts = {};
+        fs.writeFileSync(item.file, JSON.stringify(item.data));
+        res.json(imagePublicRecord(item.data));
+    } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/vehicle-images/generate', localSyncRequest, async (req, res) => {
+    try {
+        const provider = vehicleProvider(req.body.provider);
+        const model = provider === 'gemini' && ['gemini-nano-banana-2.1','gemini-3-pro-image','gemini-3.1-flash-lite-image'].includes(req.body.model)
+            ? req.body.model : 'gemini-nano-banana-2.1';
+        const item = imageRecord(String(req.body.name || ''));
+        if (!item.data.reference) return res.status(409).json({ error: 'Add the exact reference photo first.' });
+        const key = vehicleProviderKey(provider);
+        if (!key) return res.status(409).json({ error: 'Save an image API key first.' });
+        const source = fs.readFileSync(path.join(vehicleImageDir, item.id + '-reference.webp'));
+        if (provider === 'cloudflare') {
+            const cfModel = ['@cf/black-forest-labs/flux-2-klein-9b','@cf/black-forest-labs/flux-2-dev'].includes(req.body.model) ? req.body.model : '@cf/black-forest-labs/flux-2-klein-9b';
+            const sharp = require('sharp');
+            const reference = await sharp(source).resize(511,511,{fit:'inside',withoutEnlargement:true}).png().toBuffer();
+            const form = new FormData();
+            form.append('prompt', `Create a studio image of the exact motorcycle in reference image 0 for ${item.data.name}. Preserve its colour, shape, parts, logos and labels. Show the entire motorcycle on one ground line. Do not invent details.`);
+            form.append('input_image_0', new Blob([reference], {type:'image/png'}), 'reference.png');
+            form.append('width','1024'); form.append('height','768');
+            const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + cloudImageConfig().accountId + '/ai/run/' + cfModel, {method:'POST',headers:cloudImageHeaders(key),body:form,signal:AbortSignal.timeout(240000)});
+            const result = await response.json();
+            if (!response.ok || !result.result?.image) throw new Error(result.errors?.[0]?.message || 'Cloudflare did not return an image. Check Workers AI permission and quota.');
+            await sharp(Buffer.from(result.result.image,'base64')).webp({quality:90}).toFile(path.join(vehicleImageDir,item.id+'-draft-cloudflare.webp'));
+            item.data.drafts = {...item.data.drafts,cloudflare:true}; item.data.draftModels = {...item.data.draftModels,cloudflare:cfModel};
+            fs.writeFileSync(item.file,JSON.stringify(item.data));
+            return res.json(imagePublicRecord(item.data));
+        }
+        const prompt = `Create a premium studio cutout of the EXACT motorcycle shown in the reference photo for Tally item "${item.data.name}". Preserve the exact model, body shape, fuel tank, seat, wheels, exhaust, colour, trim, logos and all readable labels. Show the entire motorcycle side-on, wheels touching one ground line. Remove only the background. Do not invent branding, alter parts, or add text. If a detail is uncertain, retain the reference detail.`;
+        const response = provider === 'gemini'
+            ? await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+                method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model, input: [{ type: 'text', text: prompt }, { type: 'image', mime_type: 'image/webp', data: source.toString('base64') }], response_format: { type: 'image', aspect_ratio: '3:2', image_size: model === 'gemini-3.1-flash-lite-image' ? '1K' : '2K' } })
+            })
+            : await fetch('https://api.openai.com/v1/images/edits', {
+                method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: 'gpt-image-2.5-sunburst', images: [{ image_url: 'data:image/webp;base64,' + source.toString('base64') }], output_format: 'webp', background: 'transparent', size: '1536x1024', prompt })
+            });
+        const result = await response.json();
+        const imageBase64 = provider === 'gemini'
+            ? (result.output_image?.data || result.steps?.filter(step => step.type === 'model_output').flatMap(step => step.content || []).find(block => block.type === 'image')?.data)
+            : result.data?.[0]?.b64_json;
+        if (!response.ok || !imageBase64) {
+            const message = result.error?.message || 'Image service did not return an image.';
+            if (provider === 'gemini' && /free tier|limit:\s*0/i.test(message))
+                return res.status(409).json({ error: 'Gemini key connected, but Google gives this project no free-tier image quota. Enable Gemini API billing in Google AI Studio, or use the approved original photo. No draft was created.', requiresBilling: true });
+            throw new Error(message);
+        }
+        const sharp = require('sharp');
+        await sharp(Buffer.from(imageBase64, 'base64')).webp({ quality: 90 }).toFile(path.join(vehicleImageDir, item.id + '-draft-' + provider + '.webp'));
+        item.data.drafts = { ...(item.data.drafts || {}), [provider]: true };
+        item.data.draftModels = { ...(item.data.draftModels || {}), [provider]: provider === 'gemini' ? model : 'gpt-image-2.5-sunburst' };
+        fs.writeFileSync(item.file, JSON.stringify(item.data));
+        res.json(imagePublicRecord(item.data));
+    } catch (e) { res.status(502).json({ error: e.message }); }
+});
+app.post('/api/vehicle-images/approve', localSyncRequest, async (req, res) => {
+    try {
+        const provider = vehicleProvider(req.body.provider);
+        const item = imageRecord(String(req.body.name || ''));
+        const kind = req.body.kind === 'draft' ? 'draft' : 'reference';
+        if (kind === 'reference' ? !item.data.reference : !(item.data.drafts?.[provider] || (provider === 'openai' && item.data.draft))) return res.status(409).json({ error: 'Create this image before approving it.' });
+        const file = 'approved-' + item.id + '.webp';
+        const sourceFile = kind === 'reference' ? `${item.id}-reference.webp` : (item.data.drafts?.[provider] ? `${item.id}-draft-${provider}.webp` : `${item.id}-draft.webp`);
+        const sharp = require('sharp');
+        const stats = await sharp(path.join(vehicleImageDir,sourceFile)).stats();
+        const transparent = stats.channels.length === 4 && stats.channels[3].min < 255;
+        if (kind === 'draft' && !transparent) return res.status(409).json({error:'This draft has a solid background and cannot be used in the Sales hero. Use the transparent catalogue original or upload a transparent PNG/WebP cutout. The draft remains available for review.'});
+        fs.copyFileSync(path.join(vehicleImageDir, sourceFile), path.join(reImageDir, file));
+        const manifest = fs.existsSync(vehicleManifestFile) ? JSON.parse(fs.readFileSync(vehicleManifestFile, 'utf8')) : {};
+        manifest[item.data.name] = { src: '/images/' + file, kind, transparent, provider: kind === 'draft' ? provider : null, model: kind === 'draft' ? item.data.draftModels?.[provider] : null };
+        fs.writeFileSync(vehicleManifestFile, JSON.stringify(manifest, null, 2));
+        item.data.approved = manifest[item.data.name];
+        fs.writeFileSync(item.file, JSON.stringify(item.data));
+        res.json(imagePublicRecord(item.data));
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+const vehicleImagePublish = { state: 'idle', output: '' };
+function acquireWorkerAssetLock() {
+    const file = path.resolve(__dirname, '..', '.local', 'worker-assets.lock');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const lock = fs.openSync(file, 'wx');
+    return () => { fs.closeSync(lock); fs.unlinkSync(file); };
+}
+app.get('/api/vehicle-images/publish', localSyncRequest, (req, res) => res.json(vehicleImagePublish));
+app.post('/api/vehicle-images/publish', localSyncRequest, (req, res) => {
+    if (localCompany) return res.status(409).json({error:'Image deployment is not available in this company workspace.'});
+    if (vehicleImagePublish.state === 'running') return res.status(409).json({ error: 'Image deployment is already running.' });
+    if (!fs.existsSync(vehicleManifestFile)) return res.status(409).json({ error: 'Approve at least one vehicle image before publishing.' });
+    const cloudDir = path.resolve(__dirname, '..', 'cloudflare');
+    const wrangler = path.join(cloudDir, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+    if (!fs.existsSync(wrangler)) return res.status(500).json({ error: 'Cloudflare deployment tools are missing on this computer.' });
+    let releaseAssets;
+    try { releaseAssets = acquireWorkerAssetLock(); }
+    catch (error) { return res.status(error.code === 'EEXIST' ? 409 : 500).json({ error: error.code === 'EEXIST' ? 'A Worker asset build is already running.' : error.message }); }
+    vehicleImagePublish.state = 'running';
+    vehicleImagePublish.output = 'Preparing approved image assets…\n';
+    const run = (script, args) => new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [script, ...args], { cwd: cloudDir, env: process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        const add = data => { vehicleImagePublish.output = (vehicleImagePublish.output + data.toString()).slice(-5000); };
+        child.stdout.on('data', add); child.stderr.on('data', add);
+        child.on('error', reject);
+        child.on('close', code => code === 0 ? resolve() : reject(new Error(`${path.basename(script)} exited with code ${code}.`)));
+    });
+    (async () => {
+        try {
+            await run(path.join(cloudDir, 'build-assets.mjs'), []);
+            vehicleImagePublish.output += '\nDeploying approved images to the Legacy Automotive site…\n';
+            await run(wrangler, ['deploy', '--config', 'wrangler.access-v2.jsonc']);
+            vehicleImagePublish.state = 'complete';
+        } catch (e) { vehicleImagePublish.state = 'failed'; vehicleImagePublish.output += '\n' + e.message; }
+        finally { releaseAssets(); }
+    })();
+    res.status(202).json(vehicleImagePublish);
+});
+// Deploys interface assets and Worker logic only. It deliberately does not run
+// the D1 sync script, so financial data stays untouched.
+const localUiDeploy = { state: 'idle', startedAt: null, finishedAt: null, output: '' };
+app.get('/api/local-ui-deploy', localSyncRequest, (req,res) => res.json({ ...localUiDeploy, siteUrl:localCloudSiteUrl() }));
+app.post('/api/local-ui-deploy', localSyncRequest, (req,res) => {
+    if (isCloudMode()) return res.status(403).json({error:'Open the company dashboard on the Tally computer to deploy.'});
+    if (localUiDeploy.state === 'running') return res.status(409).json({error:'Interface deployment is already running.'});
+    if (localCloudSync.state === 'running') return res.status(409).json({error:'Wait for the data publish to finish before deploying the interface.'});
+    const cloudDir=path.resolve(__dirname,'..','cloudflare');
+    const wrangler=path.join(cloudDir,'node_modules','wrangler','bin','wrangler.js');
+    const buildAssets=path.join(cloudDir,'build-assets.mjs');
+    const siteUrl=localCloudSiteUrl();
+    if (req.body?.siteUrl && req.body.siteUrl !== siteUrl) return res.status(409).json({error:'The hosted site address changed. Refresh Settings before deploying.'});
+    let config;
+    try {
+        config=localCompany ? companyWorkspace(path.resolve(__dirname,'..'),localCompany.plan.slug).wranglerPath : path.join(cloudDir,'wrangler.access-v2.jsonc');
+        if (!fs.existsSync(config)) throw new Error('The company Wrangler configuration is missing.');
+    } catch(error) { return res.status(409).json({error:error.message}); }
+    if (!fs.existsSync(wrangler) || !fs.existsSync(buildAssets)) return res.status(500).json({error:'Cloudflare deployment tools are missing on this computer.'});
+    let releaseAssets;
+    try { releaseAssets=acquireWorkerAssetLock(); }
+    catch(error) { return res.status(error.code === 'EEXIST' ? 409 : 500).json({error:error.code === 'EEXIST' ? 'A Worker asset build is already running.' : error.message}); }
+    Object.assign(localUiDeploy,{state:'running',startedAt:new Date().toISOString(),finishedAt:null,output:'Preparing the locally tested interface assets…\n'});
+    const run=(script,args)=>new Promise((resolve,reject)=>{
+        const child=spawn(process.execPath,[script,...args],{cwd:cloudDir,env:process.env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+        let output='';
+        const append=chunk=>{
+            const clean=String(chunk).replace(/\u001b\[[0-?]*[ -/]*[@-~]/g,'');
+            output=(output+clean).slice(-10000);
+            localUiDeploy.output=(localUiDeploy.output+clean).slice(-10000);
+        };
+        child.stdout.on('data',append);child.stderr.on('data',append);child.on('error',reject);
+        child.on('close',code=>code===0?resolve(output):reject(new Error(
+            /not authenticated|no access to the specified service|authentication error|not authorized/i.test(output)
+                ? 'Wrangler needs Cloudflare Workers write access for this site. Sign in with an authorized account, then retry.'
+                : path.basename(script)+' exited with code '+code+'.')));
+    });
+    (async()=>{
+        try {
+            await run(buildAssets,[]);
+            localUiDeploy.output+=`\nUploading an interface version for ${siteUrl}…\n`;
+            const upload=await run(wrangler,['versions','upload','--config',config,'--keep-vars','--message','Deploy interface from local dashboard']);
+            const version=upload.match(/Worker Version ID:\s*([0-9a-f-]{36})\b/i)?.[1];
+            if (!version) throw new Error('Cloudflare did not return the uploaded Worker version ID.');
+            await run(wrangler,['versions','deploy',`${version}@100%`,'--config',config,'--yes','--message','Deploy interface from local dashboard']);
+            localUiDeploy.state='complete';
+            localUiDeploy.output+='\nInterface deployment complete. Refresh the hosted site to see the update.\n';
+        } catch(error) { localUiDeploy.state='failed';localUiDeploy.output+='\n'+error.message+'\n'; }
+        finally { releaseAssets(); localUiDeploy.finishedAt=new Date().toISOString(); }
+    })();
+    res.status(202).json({state:localUiDeploy.state});
+});
+app.get('/api/local-cloud-sync', localSyncRequest, async (req,res) => {
+    try { const storage=await localStorage(); const local=storage.localDatabaseStatus(localDatabaseFile);res.json({...localCloudSync,hasScan:local.ready,local,scanning:localScanRunning}); }
+    catch(error){res.status(500).json({error:error.message});}
+});
+app.post('/api/local-cloud-sync', localSyncRequest, async (req,res) => {
+    if (localScanRunning || localCloudSync.state === 'running') return res.status(409).json({error:'Wait for the current scan or publish to finish.'});
+    const projectDir=path.resolve(__dirname,'..');
+    const publisher=path.join(projectDir,'cloudflare','sync-tally-to-d1.mjs');
+    const storage=await localStorage();
+    if (!storage.localDatabaseStatus(localDatabaseFile).ready) return res.status(409).json({error:'Run Scan to save data to local SQLite first.'});
+    // Publishing is intentionally a strict replacement. The frozen SQLite
+    // export has already been validated locally; do not silently merge it
+    // into an older cloud period.
+    const replaceApprovedSnapshot=req.body?.replaceApprovedSnapshot===true;
+    if (!replaceApprovedSnapshot) return res.status(400).json({error:'Confirm replacement of the cloud reporting snapshot before publishing.'});
+    // Export the reviewed database, rather than the mutable csv workspace.
+    const destination=path.join(localCompany?.directory || path.join(projectDir,'.local'),'publish',String(Date.now()));
+    let snapshot;
+    try { snapshot=storage.exportLocalPublish({file:localDatabaseFile,destination,expectedCompany:localCompany?.plan.tallyName || 'LEGACY AUTOMOTIVE',expectedGuid:localCompany?.tallyGuid}); }
+    catch(error){return res.status(error.code === 'publish_company_mismatch' ? 409 : 500).json({error:error.message});}
+    Object.assign(localCloudSync,{state:'running',startedAt:new Date().toISOString(),finishedAt:null,output:'Publishing the reviewed local SQLite snapshot…\n',progress:null});
+    const env={...process.env,TALLY_D1_DATABASE:'legacy-automotive-access-v2',TALLY_WRANGLER_CONFIG:'wrangler.access-v2.jsonc',TALLY_MIGRATION_DIR:'.migration/refresh-20261030-final',TALLY_SYNC_STATE_DIR:'.migration/access-v2-sync',TALLY_SOURCE_JSON_DIR:destination,TALLY_PL_STOCK_FILE:path.join(destination,'tally-pl-stock.json')};
+    if (localCompany) Object.assign(env,{TALLY_D1_DATABASE:localCompany.plan.database,TALLY_WRANGLER_CONFIG:localCompany.wranglerPath,TALLY_SYNC_STATE_DIR:path.join(localCompany.directory,'publish-state')});
+    const append=chunk=>{
+        const clean=String(chunk).replace(/\u001b\[[0-?]*[ -/]*[@-~]/g,'');
+        localCloudSync.output=(localCloudSync.output+clean).slice(-12000);
+        let match; const progress=/SYNC_PROGRESS\s+(\d+)\/(\d+)\s+([^\r\n]+)/g;
+        while((match=progress.exec(clean))) localCloudSync.progress={completed:Number(match[1]),total:Number(match[2]),current:match[3].trim()};
+        const batchProgress=/SYNC_BATCH(?:_DONE)?\s+(\d+)\/(\d+)\s+([^\r\n]+)/g;
+        while((match=batchProgress.exec(clean))) localCloudSync.progress={completed:Number(match[1]),total:Number(match[2]),current:match[3].trim()};
+    };
+    (async()=>{
+        try {
+            await new Promise((resolve,reject)=>{
+                const args=[publisher,'--apply','--bootstrap-new-db','--use-existing-export','--replace-approved-snapshot'];
+                const child=spawn(process.execPath,args,{cwd:projectDir,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+                child.stdout.on('data',append);child.stderr.on('data',append);child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error('Cloud publish stopped (exit '+code+'). Your local database is retained.')));
+            });
+            storage.markLocalPublished(localDatabaseFile,snapshot.revision);
+            localCloudSync.state='complete';
+        } catch(error){localCloudSync.state='failed';append('\n'+error.message+'\n');}
+        finally{localCloudSync.finishedAt=new Date().toISOString();}
+    })();
+    res.status(202).json({state:localCloudSync.state});
 });
 
 app.get('/api/status', async (req, res) => {
+    // `query()` intentionally converts SQL failures into empty result sets for
+    // dashboard views. Check the pool here first so health checks do not report
+    // a false success when the database is unreachable.
+    let p = await getPool();
+    if (!p) return res.status(503).json({ error: 'Database is unavailable' });
+    try { await p.query('SELECT 1'); }
+    catch { return res.status(503).json({ error: 'Database is unavailable' }); }
     let r = await query('SELECT COUNT(*) cnt FROM trn_voucher');
     let voucherCount = r.data[0]?.cnt || 0;
     r = await query('SELECT COUNT(*) cnt FROM trn_accounting');
@@ -1374,53 +1874,64 @@ app.get('/api/status', async (req, res) => {
     let lastSync = r.data[0]?.value || 'Never';
     r = await query('SELECT COUNT(*) cnt FROM trn_accounting WHERE cgst_amount > 0');
     let gstRows = r.data[0]?.cnt || 0;
-    res.json({ database: dbSchema || '?', lastSync, voucherCount, accountingCount, inventoryCount, gstRows });
+    res.json({ database: !globalThis.__TALLY_WORKER_ENV && !isCloudMode() ? 'Local SQLite' : dbSchema || '?', lastSync, voucherCount, accountingCount, inventoryCount, gstRows });
 });
 
 app.get('/api/dashboard', async (req, res) => {
     try {
         let { from, to, group } = req.query;
+        const cardsOnly = req.query.cardsOnly === '1';
         let grpClause = '';
         if (group === 'Vehicles') grpClause = " AND (sg.parent = 'Vehicles' OR sg.name = 'Vehicles')";
         else if (group === 'Accessories') grpClause = " AND (sg.parent = 'Accessories' OR sg.name = 'Accessories')";
         let baseQ = "SELECT ROUND(COALESCE(-SUM(COALESCE(i.opening_value,0)), 0), 2) opening_stock FROM mst_stock_item i LEFT JOIN mst_stock_group sg ON i.parent = sg.name WHERE (sg.parent IN ('Accessories','Vehicles') OR sg.name IN ('Accessories','Vehicles') OR COALESCE(i.parent,'') = '')" + grpClause;
-        let dateClause = '';
-        if (from && to) {
-            dateClause = " AND v.date >= " + quote(from) + " AND v.date <= " + quote(to);
-        }
         // Cheap queries first: base opening + config (needed by the W-A closures)
-        let [r, cfgFrom] = await Promise.all([
+        let [r, cfgFrom] = cardsOnly ? [{ data: [] }, { data: [] }] : await Promise.all([
             query(baseQ),
             query("SELECT value FROM config WHERE name = 'Period From'")
         ]);
         let baseOpening = +(r.data[0]?.opening_stock || 0);
         let periodFrom = cfgFrom.data[0]?.value || '2025-04-01';
         let opening_stock = baseOpening, closing_stock = baseOpening;
-        let sales = 0, purchases = 0, directIncome = 0, indirectIncome = 0;
+        let financials;
         // Everything else is independent: run in parallel (stock W-A uses the pool directly)
         let jobs = [];
-        if (from && to) {
+        if (!cardsOnly && from && to) {
             if (from !== periodFrom) jobs.push(computeStockWA(periodFrom, from, 'os', group).then(v => { opening_stock = baseOpening + v.total; }));
             jobs.push(computeStockWA(periodFrom, to, 'cs', group).then(v => { closing_stock = baseOpening + v.total; }));
         }
-        jobs.push(
-            query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales')" + dateClause).then(x => { sales = +(x.data[0]?.val || 0); }),
-            query("SELECT ROUND(-SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE l.parent = 'Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' " + dateClause).then(x => { purchases = +(x.data[0]?.val || 0); }),
-            query("SELECT ROUND(SUM(a.amount), 2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent = 'Direct Incomes'" + dateClause).then(x => { directIncome = +(x.data[0]?.val || 0); }),
-            query("SELECT ROUND(SUM(a.amount), 3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name WHERE a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent = 'Indirect Incomes'" + dateClause).then(x => { indirectIncome = +(x.data[0]?.val || 0); })
-        );
+        jobs.push(getPLReport(from, to).then(report => { financials = totalPLReport(report); }));
         // Check uploaded stock data
         let uploadedOpen = null, uploadedClose = null;
-        if (from) {
+        if (!cardsOnly && from) {
             let monthStart = from.slice(0, 7) + '-01';
-            jobs.push(query("SELECT opening_value, closing_value FROM uploaded_stock WHERE month_date = " + quote(monthStart)).then(upRes => {
-                if (upRes.data && upRes.data[0]) { uploadedOpen = +upRes.data[0].opening_value; uploadedClose = +upRes.data[0].closing_value; }
+            let monthEnd = to.slice(0, 7) + '-01';
+            jobs.push(query("SELECT opening_value FROM uploaded_stock WHERE month_date = " + quote(monthStart)).then(upRes => {
+                if (upRes.data?.[0]) uploadedOpen = +upRes.data[0].opening_value;
+            }));
+            jobs.push(query("SELECT closing_value FROM uploaded_stock WHERE month_date = " + quote(monthEnd)).then(upRes => {
+                if (upRes.data?.[0]) uploadedClose = +upRes.data[0].closing_value;
             }));
         }
         await Promise.all(jobs);
-        if (uploadedOpen !== null) { opening_stock = uploadedOpen; closing_stock = uploadedClose; }
+        const tallyPLStock = await getTallyPLStock(from, to);
+        // Use saved Tally stock movements for both selected months and All Months.
+        // Keep these separate from spreadsheet stock overrides used by the other cards.
+        const movementOpening = opening_stock;
+        let movementClosing = closing_stock;
+        if (!cardsOnly && !from && !to) {
+            const lastDate = await query("SELECT MAX(v.date) last_date FROM trn_voucher v");
+            let ld = lastDate.data[0]?.last_date;
+            if (ld && typeof ld === 'object' && typeof ld.getFullYear === 'function') ld = ld.getFullYear() + '-' + String(ld.getMonth()+1).padStart(2,'0') + '-' + String(ld.getDate()).padStart(2,'0');
+            if (ld) {
+                const csVal = await computeStockWA(periodFrom, ld, 'cs', group);
+                movementClosing = baseOpening + csVal.total;
+            }
+        }
+        if (uploadedOpen !== null) opening_stock = uploadedOpen;
+        if (uploadedClose !== null) closing_stock = uploadedClose;
         // For "All Period", use first-up loaded opening and last-up loaded closing if available
-        if (!from && !to) {
+        if (!cardsOnly && !from && !to) {
             let allUp = await query("SELECT MIN(month_date) first_month, MAX(month_date) last_month FROM uploaded_stock");
             if (allUp.data && allUp.data[0] && allUp.data[0].first_month) {
                 let firstUp = await query("SELECT opening_value FROM uploaded_stock WHERE month_date = " + quote(allUp.data[0].first_month));
@@ -1428,17 +1939,27 @@ app.get('/api/dashboard', async (req, res) => {
                 if (firstUp.data && firstUp.data[0]) opening_stock = +firstUp.data[0].opening_value;
                 if (lastUp.data && lastUp.data[0]) closing_stock = +lastUp.data[0].closing_value;
             } else {
-                let lastDate = await query("SELECT MAX(v.date) last_date FROM trn_voucher v");
-                if (lastDate.data && lastDate.data[0] && lastDate.data[0].last_date) {
-                    let ld = lastDate.data[0].last_date;
-                    if (typeof ld === 'object' && typeof ld.getFullYear === 'function') ld = ld.getFullYear() + '-' + String(ld.getMonth()+1).padStart(2,'0') + '-' + String(ld.getDate()).padStart(2,'0');
-                    let csVal = await computeStockWA(periodFrom, ld, 'cs', group);
-                    closing_stock = baseOpening + csVal.total;
-                }
+                closing_stock = movementClosing;
             }
         }
-        let grossProfit = Math.round((sales + directIncome + closing_stock - opening_stock - purchases) * 100) / 100;
-        res.json({ opening_stock, sales, purchases, closing_stock, direct_income: directIncome, gross_profit: grossProfit, indirect_income: indirectIncome, uploaded_opening: uploadedOpen, uploaded_closing: uploadedClose });
+        const grossProfit = group || !tallyPLStock ? null : financials.gross_profit;
+        const snapshotRows = await query("SELECT name,value FROM config WHERE name IN ('Period From','Period To','Snapshot Revision','Snapshot Vouchers','Snapshot Rows')");
+        const snapshotValues = Object.fromEntries(snapshotRows.data.map(row => [row.name, row.value]));
+        const snapshot = {
+            periodFrom: snapshotValues['Period From'] || null,
+            periodTo: snapshotValues['Period To'] || null,
+            revision: snapshotValues['Snapshot Revision'] || null,
+            vouchers: Number(snapshotValues['Snapshot Vouchers'] || 0) || null,
+            rows: Number(snapshotValues['Snapshot Rows'] || 0) || null,
+        };
+        res.json({ opening_stock, sales: financials.sales, purchases: financials.purchases, closing_stock,
+            direct_income: financials.direct_income, direct_expenses: financials.direct_expenses, gross_profit: grossProfit,
+            indirect_income: financials.indirect_income, tally_financial_source: financials.tally_financial_source,
+            uploaded_opening: uploadedOpen, uploaded_closing: uploadedClose,
+            tally_opening_stock: tallyPLStock?.opening ?? null,
+            tally_closing_stock: tallyPLStock?.closing ?? null,
+            tally_stock_source: tallyPLStock ? 'pl_report' : 'unavailable',
+            tally_period_from: tallyPLStock?.from ?? null, tally_period_to: tallyPLStock?.to ?? null, snapshot });
     } catch (e) { res.json({ error: e.message }); }
 });
 
@@ -1452,10 +1973,10 @@ app.get('/api/dashboard/details', async (req, res) => {
         let rows = [];
 
         if (card === 'sales') {
-            let r = await query("SELECT v.date, COALESCE(l.parent,'') group_name, a.ledger particulars, COALESCE(v.voucher_number,'') vch_no, a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales') AND v.date>=" + q(f) + " AND v.date<=" + q(t) + " ORDER BY v.date, v.voucher_number");
+            let r = await query("SELECT v.date, COALESCE(l.parent,'') group_name, a.ledger particulars, COALESCE(v.voucher_number,'') vch_no, a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN (SELECT name FROM mst_group WHERE primary_group='Sales Accounts' UNION SELECT 'Accessories Sales') AND v.date>=" + q(f) + " AND v.date<=" + q(t) + " ORDER BY v.date, v.voucher_number");
             rows = r.data;
         } else if (card === 'purchases') {
-            let r = await query("SELECT v.date, COALESCE(l.parent,'') group_name, a.ledger particulars, COALESCE(v.voucher_number,'') vch_no, -a.amount amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND v.date>=" + q(f) + " AND v.date<=" + q(t) + " ORDER BY v.date, v.voucher_number");
+            let r = await query("SELECT v.date, COALESCE(l.parent,'') group_name, a.ledger particulars, COALESCE(v.voucher_number,'') vch_no, -a.amount amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND v.date>=" + q(f) + " AND v.date<=" + q(t) + " ORDER BY v.date, v.voucher_number");
             rows = r.data;
         } else if (card === 'opening_stock' || card === 'closing_stock') {
             let res = await computeStockWA(pf, card === 'opening_stock' ? f : t, card === 'opening_stock' ? 'os' : 'cs', group);
@@ -1470,24 +1991,28 @@ app.get('/api/dashboard/details', async (req, res) => {
             });
             rows.sort((a,b) => (a.group_name||'').localeCompare(b.group_name||'') || b.amount - a.amount);
         } else if (card === 'gross_profit') {
-            let br = await query("SELECT ROUND(COALESCE(-SUM(COALESCE(opening_value,0)),0),2) os FROM mst_stock_item WHERE parent IN (SELECT name FROM mst_stock_group WHERE parent IN ('Accessories','Vehicles') OR name IN ('Accessories','Vehicles')) OR COALESCE(parent,'') = ''");
-            let baseOpening = +(br.data[0]?.os || 0);
-            let osRes = await computeStockWA(pf, f, 'os', group);
-            let osVal = baseOpening + osRes.total;
-            let csRes = await computeStockWA(pf, t, 'cs', group);
-            let csVal = baseOpening + csRes.total;
-            let sq = await query("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales') AND v.date>=" + q(f) + " AND v.date<=" + q(t));
-            let pq = await query("SELECT ROUND(-SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND v.date>=" + q(f) + " AND v.date<=" + q(t));
-            let sv = +(sq.data[0]?.val || 0), pv = +(pq.data[0]?.val || 0);
-            let gl = osVal + pv - sv - csVal;
+            let stock = await getTallyPLStock(f, t);
+            if (!stock) return res.json({ error: 'Tally Prime P&L stock is unavailable for this period', rows: [], total: 0 });
+            const totals = totalPLReport(await getPLReport(f, t));
             rows = [
-                { date: f, group_name: '', particulars: 'Opening Stock', vch_no: '', amount: osVal },
-                { date: '', group_name: '', particulars: 'Add: Purchases', vch_no: '', amount: pv },
-                { date: '', group_name: '', particulars: 'Less: Sales', vch_no: '', amount: -sv },
-                { date: t, group_name: '', particulars: 'Less: Closing Stock', vch_no: '', amount: -csVal }
+                { date: '', group_name: '', particulars: 'Sales', vch_no: '', amount: totals.sales },
+                { date: '', group_name: '', particulars: 'Direct Income', vch_no: '', amount: totals.direct_income },
+                { date: '', group_name: '', particulars: 'Closing Stock', vch_no: '', amount: -totals.closing_stock },
+                { date: '', group_name: '', particulars: 'Less: Opening Stock', vch_no: '', amount: -totals.opening_stock },
+                { date: '', group_name: '', particulars: 'Less: Purchases', vch_no: '', amount: -totals.purchases },
+                { date: '', group_name: '', particulars: 'Less: Direct Expenses', vch_no: '', amount: -totals.direct_expenses },
+                { date: '', group_name: '', particulars: 'Less: Freight Charges', vch_no: '', amount: -totals.freight_charges }
             ];
         }
 
+        if (card === 'sales' || card === 'purchases') {
+            const totals = totalPLReport(await getPLReport(f, t));
+            const voucherTotal = rows.reduce((sum, row) => sum + Number(row.amount), 0);
+            const difference = Math.round((totals[card] - voucherTotal) * 1000) / 1000;
+            if (Math.abs(difference) >= 0.005) {
+                rows.push({date:'', group_name:'Reconciliation', particulars:'Difference to P&L total', vch_no:'', amount:difference});
+            }
+        }
         let total = rows.reduce((s, r) => s + (+r.amount || 0), 0);
         res.json({ rows, total: Math.round(total * 100) / 100 });
     } catch (e) { res.json({ error: e.message, rows: [], total: 0 }); }
@@ -1499,10 +2024,10 @@ app.get('/api/expenses', async (req, res) => {
         let q = quote;
         let rentGrps = ["'Shop 11'","'Shop 12'","'Shop 13'","'Workshop Rent'","'Rent Expense'"];
         let rentGrpStr = rentGrps.join(',');
-        let baseWhere = "l.parent='Purchase Accounts' OR l.parent IN ('Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent')";
+        let baseWhere = "l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') OR l.parent IN (SELECT name FROM mst_group WHERE primary_group='Indirect Expenses')";
         let filterWhere = '';
-        if (category === 'Purchase') filterWhere = ' AND l.parent=\'Purchase Accounts\'';
-        else if (category === 'Indirect Expenses') filterWhere = ' AND l.parent!=\'Purchase Accounts\'';
+        if (category === 'Purchase') filterWhere = " AND l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts')";
+        else if (category === 'Indirect Expenses') filterWhere = " AND l.parent IN (SELECT name FROM mst_group WHERE primary_group='Indirect Expenses')";
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let dateWhere = '';
         if (from || to) {
@@ -1532,10 +2057,10 @@ app.get('/api/expenses', async (req, res) => {
             let total = rows.reduce((s, r) => s + r.amount, 0);
             return res.json({ rows, total_purchases: 0, total_indirect: total, total_expenses: total });
         }
-        let grpMap = "CASE WHEN l.parent IN (" + rentGrpStr + ") THEN 'Rent Expenses' WHEN l.parent='Purchase Accounts' THEN 'Purchase Accounts' ELSE l.parent END";
+        let grpMap = "CASE WHEN l.parent IN (" + rentGrpStr + ") THEN 'Rent Expenses' WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') THEN 'Purchase Accounts' ELSE l.parent END";
         let s = "SELECT " + grpMap + " particulars, " +
             "MAX(" + grpMap + ") 'group', " +
-            "MAX(CASE WHEN l.parent='Purchase Accounts' THEN 'Purchase' ELSE 'Indirect Expenses' END) category, " +
+            "MAX(CASE WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') THEN 'Purchase' ELSE 'Indirect Expenses' END) category, " +
             "ROUND(-SUM(a.amount),2) amount " +
             "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name " +
             "WHERE (" + baseWhere + ")" + filterWhere + " AND " + exclude + (dateWhere ? " AND " + dateWhere : "") +
@@ -1558,7 +2083,7 @@ app.get('/api/expenses-dashboard', async (req, res) => {
         let q = quote;
         let rentGrps = ["'Shop 11'","'Shop 12'","'Shop 13'","'Workshop Rent'","'Rent Expense'"];
         let rentGrpStr = rentGrps.join(',');
-        let baseWhere = "l.parent='Purchase Accounts' OR l.parent IN ('Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent')";
+        let baseWhere = "l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') OR l.parent IN (SELECT name FROM mst_group WHERE primary_group='Indirect Expenses')";
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
         let now = new Date();
         let mm = String(now.getMonth() + 1).padStart(2,'0');
@@ -1580,8 +2105,8 @@ app.get('/api/expenses-dashboard', async (req, res) => {
         let pTo = prevEnd.getFullYear() + '-' + String(prevEnd.getMonth()+1).padStart(2,'0') + '-' + String(prevEnd.getDate()).padStart(2,'0');
         let prevDateWhere = "v.date>=" + q(pFrom) + " AND v.date<=" + q(pTo);
 
-        let grpMap = "CASE WHEN l.parent IN (" + rentGrpStr + ") THEN 'Rent Expenses' WHEN l.parent='Purchase Accounts' THEN 'Purchase Accounts' ELSE l.parent END";
-        let catExpr = "CASE WHEN l.parent='Purchase Accounts' THEN 'Purchase' ELSE 'Indirect Expenses' END";
+        let grpMap = "CASE WHEN l.parent IN (" + rentGrpStr + ") THEN 'Rent Expenses' WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') THEN 'Purchase Accounts' ELSE l.parent END";
+        let catExpr = "CASE WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') THEN 'Purchase' ELSE 'Indirect Expenses' END";
 
         // Current period groups
         let sCur = "SELECT " + grpMap + " 'group', " + catExpr + " category, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (" + baseWhere + ") AND " + exclude + " AND " + dateWhere + " GROUP BY 1,2 ORDER BY amount DESC";
@@ -1670,43 +2195,21 @@ app.get('/api/config', async (req, res) => {
 
 app.get('/api/dashboard/top-items', async (req, res) => {
     try {
-        let { from, to } = req.query;
-        let cfgRes = await query("SELECT value FROM config WHERE name = 'Period From'");
-        let periodFrom = cfgRes.data[0]?.value || '2025-04-01';
-        let pf = from || periodFrom;
-        let t = to || new Date().toISOString().slice(0, 10);
-        let p = await getPool(); if (!p) return res.json({ error: 'No database' });
-        let q = quote;
-        let salesTypes = "'Sales','Sales Gear'";
-        let results = { vehicles: [], accessories: [] };
-        for (let cat of ['Vehicles', 'Accessories']) {
-            let [rows] = await p.query(
-                "SELECT i.item, " +
-                "COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty, " +
-                "COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount) ELSE 0 END),0) AS purch_val, " +
-                "COALESCE(SUM(CASE WHEN v.voucher_type IN (" + salesTypes + ") THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty, " +
-                "COALESCE(SUM(CASE WHEN v.voucher_type IN (" + salesTypes + ") THEN ABS(i.amount) ELSE 0 END),0) AS sales_val, " +
-                "COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty, " +
-                "COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' THEN ABS(i.amount) ELSE 0 END),0) AS cn_val " +
-                "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
-                "JOIN mst_stock_item s ON s.name=i.item " +
-                "WHERE v.date>=" + q(pf) + " AND v.date<=" + q(t) + " " +
-                "AND (s.parent IN (SELECT name FROM mst_stock_group WHERE parent=" + q(cat) + ") OR s.parent=" + q(cat) + ") " +
-                "GROUP BY i.item HAVING sales_val > 0 ORDER BY sales_val DESC LIMIT 5");
-            results[cat.toLowerCase()] = rows.map(row => {
-                let pq = +row.purch_qty || 0, pv = +row.purch_val || 0;
-                let sq = +row.sales_qty || 0, sv = +row.sales_val || 0;
-                let cq = +row.cn_qty || 0, cv = +row.cn_val || 0;
-                let balQty = pq - sq + cq;
-                let avgRate = pq > 0 ? pv / pq : 0;
-                let balVal = balQty > 0 ? Math.round(avgRate * balQty * 100) / 100 : 0;
-                let cogs = pv + cv - balVal;
-                let gp = Math.round((sv - cogs) * 100) / 100;
-                return { name: row.item, sales_qty: Math.round(sq * 100) / 100, sales_val: Math.round(sv * 100) / 100, gp };
-            });
+        const p = await getPool(); if (!p) return res.status(503).json({error:'No database'});
+        const [types] = await p.query('SELECT name,parent FROM mst_vouchertype');
+        const [groups] = await p.query('SELECT name,parent FROM mst_stock_group');
+        const descendants = (rows,root) => { const names=new Set([root]); let changed=true; while(changed){changed=false;for(const row of rows)if(names.has(row.parent)&&!names.has(row.name)){names.add(row.name);changed=true;}}return [...names]; };
+        const list = names => names.map(quote).join(',');
+        const sales=list(descendants(types,'Sales')), returns=list(descendants(types,'Credit Note'));
+        const cfg=await query("SELECT value FROM config WHERE name='Period From'");
+        const from=req.query.from||cfg.data[0]?.value||'2025-04-01',to=req.query.to||new Date().toISOString().slice(0,10);
+        const result={vehicles:[],accessories:[],ranked_by:'net_sales_value',returns_deducted:true};
+        for(const category of ['Vehicles','Accessories']){
+            const [rows]=await p.query("SELECT i.item name, ROUND(SUM(CASE WHEN v.voucher_type IN ("+sales+") THEN ABS(i.quantity) WHEN v.voucher_type IN ("+returns+") THEN -ABS(i.quantity) ELSE 0 END),2) sales_qty, ROUND(SUM(CASE WHEN v.voucher_type IN ("+sales+") THEN ABS(i.amount) WHEN v.voucher_type IN ("+returns+") THEN -ABS(i.amount) ELSE 0 END),2) sales_val FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid WHERE v.date >= ? AND v.date <= ? AND v.voucher_type IN ("+sales+","+returns+") AND EXISTS (SELECT 1 FROM mst_stock_item s WHERE s.name=i.item AND s.parent IN ("+list(descendants(groups,category))+")) GROUP BY i.item HAVING sales_val>0 ORDER BY sales_val DESC,sales_qty DESC,i.item ASC LIMIT 5",[from,to]);
+            result[category.toLowerCase()]=rows.map(r=>({name:r.name,sales_qty:+r.sales_qty,sales_val:+r.sales_val,gp:null}));
         }
-        res.json(results);
-    } catch (err) { console.error('Top items error:', err.stack); res.status(500).json({ error: err.message }); }
+        res.json(result);
+    }catch(error){res.status(500).json({error:error.message});}
 });
 
 // ── Dashboard: Per-Vehicle Month-wise Opening/Closing Stock ──
@@ -1801,7 +2304,7 @@ app.get('/api/dashboard/vehicle-stock', async (req, res) => {
 
 app.get('/api/invoices', async (req, res) => {
     try {
-        let { type, search, month, page = 1, limit = 50 } = req.query;
+        let { type, search, month, from, to, page = 1, limit = 50 } = req.query;
         let where = [];
         if (type) where.push('voucher_type = ' + quote(type));
         if (search) where.push('(ledger LIKE ' + qlike(search) + ' OR invoice LIKE ' + qlike(search) + ')');
@@ -1809,6 +2312,8 @@ app.get('/api/invoices', async (req, res) => {
             let months = month.split(',').filter(Boolean);
             if (months.length) where.push("DATE_FORMAT(date, '%b') IN (" + months.map(m => quote(m.trim())).join(',') + ")");
         }
+        if (from) where.push('date >= ' + quote(from));
+        if (to) where.push('date < ' + quote(exclusiveEndDate(to)));
         let w = where.length ? 'WHERE ' + where.join(' AND ') : '';
         let off = (parseInt(page) - 1) * parseInt(limit);
         let r = await query('SELECT * FROM vw_invoice_summary ' + w + ' ORDER BY date DESC LIMIT ' + parseInt(limit) + ' OFFSET ' + off);
@@ -1865,7 +2370,7 @@ app.get('/api/voucher-types', async (req, res) => {
     res.json(r.data.map(x => x.vt));
 });
 
-app.get('/api/voucher-detail', async (req, res) => {
+const voucherDetailHandler = async (req, res) => {
     try {
         let guid = req.query.guid;
         if (!guid) return res.json({ accounting: [], inventory: [] });
@@ -1881,7 +2386,10 @@ app.get('/api/voucher-detail', async (req, res) => {
         }
         res.json({ voucher: vh, accounting: a.data, inventory: i.data, bills: b.data, party });
     } catch (err) { console.error('Masters validation error:', err.stack); res.status(500).json({ error: err.message }); }
-});
+};
+app.get('/api/voucher-detail', voucherDetailHandler);
+// P&L uses its own protected route so other existing voucher screens keep their current access rules.
+app.get('/api/pl-voucher-detail', voucherDetailHandler);
 
 app.get('/api/ledgers', async (req, res) => {
     try {
@@ -1963,7 +2471,7 @@ app.get('/api/expense-ledger-trend', async (req, res) => {
             }
         }
         if (from) where.push('v.date >= ' + quote(from));
-        if (to) where.push('v.date <= ' + quote(to));
+        if (to) where.push('v.date < ' + quote(exclusiveEndDate(to)));
         let w = where.length ? 'WHERE ' + where.join(' AND ') : '';
         let r = await query("SELECT DATE_FORMAT(v.date, '%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name " + w + " GROUP BY month ORDER BY month");
         res.json(r.data);
@@ -1976,7 +2484,7 @@ app.get('/api/expense-ledger-vouchers', async (req, res) => {
         if (!ledger) return res.json([]);
         let w = 'WHERE a.ledger = ' + quote(ledger) + ' AND a.amount < 0';
         if (from) w += ' AND v.date >= ' + quote(from);
-        if (to) w += ' AND v.date <= ' + quote(to);
+        if (to) w += ' AND v.date < ' + quote(exclusiveEndDate(to));
         let sql = "SELECT v.date, v.voucher_type, v.voucher_number voucher_no, ROUND(ABS(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid " + w + " ORDER BY v.date DESC";
         let r = await query(sql);
         res.json(r.data);
@@ -1986,15 +2494,28 @@ app.get('/api/expense-ledger-vouchers', async (req, res) => {
 app.get('/api/monthly-trend', async (req, res) => {
     try {
         let { from, to } = req.query;
+        if (req.query.basis === 'pl') {
+            const report = await getPLReport(from, to);
+            return res.json({ data: report.data.map((row, i) => ({
+                month: report.months[i].slice(0,7), sales: row.sales, purchases: row.purchases,
+                gross_profit: row.stock_source === 'tally_pl' ? row.gross_profit : null,
+                financial_source: row.financial_source
+            })) });
+        }
         let whereClause = '';
         if (from && to) whereClause = " WHERE v.date >= " + quote(from) + " AND v.date <= " + quote(to);
         let r = await query(
           "SELECT DATE_FORMAT(v.date, '%Y-%m') month, " +
-          "ROUND(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales') THEN a.amount ELSE 0 END), 2) sales, " +
-          "ROUND(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END), 2) purchases " +
+          "SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') THEN 1 ELSE 0 END) sales_records, SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN 1 ELSE 0 END) purchase_records, " +
+          "SUM(CASE WHEN l.parent='Direct Incomes' THEN a.amount ELSE 0 END) direct_income, SUM(CASE WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Direct Expenses') THEN -a.amount ELSE 0 END) direct_expenses, " +
+          "ROUND(SUM(CASE WHEN (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN (SELECT name FROM mst_group WHERE primary_group='Sales Accounts' UNION SELECT 'Accessories Sales') THEN a.amount ELSE 0 END), 2) sales, " +
+          "ROUND(SUM(CASE WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END), 2) purchases " +
           "FROM trn_voucher v JOIN trn_accounting a ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name " +
           whereClause + " GROUP BY month ORDER BY month");
-        res.json({ data: r.data });
+        const stockRows = await getTallyPLStockRows(from,to) || [];
+        const stock=new Map(stockRows.map(x=>[x.month,x]));
+        const data=r.data.filter(x=>+x.sales!==0||+x.purchases!==0).map(x=>{const st=stock.get(x.month);return {...x,gross_profit:st?Math.round((+x.sales+(+x.direct_income||0)+(+st.closing_stock||0)-(+st.opening_stock||0)-(+x.purchases||0)-(+x.direct_expenses||0))*100)/100:null};});
+        res.json({data});
     } catch (err) { console.error('Masters validation error:', err.stack); res.status(500).json({ error: err.message }); }
 });
 
@@ -2005,8 +2526,8 @@ app.get('/api/daily-trend', async (req, res) => {
         let whereClause = " WHERE v.date >= " + quote(from) + " AND v.date <= " + quote(to);
         let r = await query(
           "SELECT DATE_FORMAT(v.date, '%Y-%m-%d') day, " +
-          "ROUND(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN ('Sales Accounts','Spares Sales') THEN a.amount ELSE 0 END), 2) sales, " +
-          "ROUND(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END), 2) purchases " +
+          "ROUND(SUM(CASE WHEN (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount > 0 OR v.voucher_type = 'Credit Note' AND a.amount < 0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' AND l.parent IN (SELECT name FROM mst_group WHERE primary_group='Sales Accounts' UNION SELECT 'Accessories Sales') THEN a.amount ELSE 0 END), 2) sales, " +
+          "ROUND(SUM(CASE WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END), 2) purchases " +
           "FROM trn_voucher v JOIN trn_accounting a ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name " +
           whereClause + " GROUP BY day ORDER BY day");
         res.json({ data: r.data });
@@ -2015,7 +2536,7 @@ app.get('/api/daily-trend', async (req, res) => {
 
 app.get('/api/gst-itc', async (req, res) => {
     try {
-        let r = await query("SELECT DATE_FORMAT(v.date, '%Y-%m') month, ROUND(SUM(CASE WHEN v.voucher_type = 'Sales' THEN COALESCE(a.cgst_amount,0)+COALESCE(a.sgst_amount,0)+COALESCE(a.igst_amount,0) ELSE 0 END),2) output_gst, ROUND(SUM(CASE WHEN v.voucher_type IN ('Purchase','Journal') THEN COALESCE(a.cgst_amount,0)+COALESCE(a.sgst_amount,0)+COALESCE(a.igst_amount,0) ELSE 0 END),2) input_itc FROM trn_voucher v JOIN trn_accounting a ON v.guid = a.guid WHERE COALESCE(a.cgst_amount,0)+COALESCE(a.sgst_amount,0)+COALESCE(a.igst_amount,0) > 0 GROUP BY month ORDER BY month");
+        let r = await query("SELECT DATE_FORMAT(v.date, '%Y-%m') month, ROUND(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') THEN COALESCE(a.cgst_amount,0)+COALESCE(a.sgst_amount,0)+COALESCE(a.igst_amount,0) ELSE 0 END),2) output_gst, ROUND(SUM(CASE WHEN (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') OR v.voucher_type='Journal') THEN COALESCE(a.cgst_amount,0)+COALESCE(a.sgst_amount,0)+COALESCE(a.igst_amount,0) ELSE 0 END),2) input_itc FROM trn_voucher v JOIN trn_accounting a ON v.guid = a.guid WHERE COALESCE(a.cgst_amount,0)+COALESCE(a.sgst_amount,0)+COALESCE(a.igst_amount,0) > 0 GROUP BY month ORDER BY month");
         res.json({ data: r.data });
     } catch (err) { console.error('Masters validation error:', err.stack); res.status(500).json({ error: err.message }); }
 });
@@ -2055,7 +2576,7 @@ app.get('/api/audit-holes', async (req, res) => {
         if (orphanInv.data.length) add('Orphan Inventory Items', 'error', 'Items used in inventory transactions but not found in stock master', orphanInv.data.length, orphanInv.data);
 
         // 8. Negative quantity in sales vouchers
-        let negQty = await query("SELECT i.guid, v.date, v.voucher_type, v.voucher_number, i.item, i.quantity FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid WHERE v.voucher_type LIKE 'Sales%' AND i.quantity < 0 ORDER BY v.date LIMIT 100");
+        let negQty = await query("SELECT i.guid, v.date, v.voucher_type, v.voucher_number, i.item, i.quantity FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid WHERE v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND i.quantity < 0 ORDER BY v.date LIMIT 100");
         if (negQty.data.length) add('Negative Sales Quantities', 'warn', 'Sales vouchers with negative item quantities', negQty.data.length, negQty.data);
 
         // 9. Ledgers without parent group
@@ -2728,9 +3249,11 @@ app.get('/api/items', async (req, res) => {
         let [cntRows] = await p.query("SELECT COUNT(*) cnt FROM mst_stock_item s WHERE " + where);
         let names = rows.map(r => r.name);
         let txns = [];
-        if (names.length) {
-            let ph = names.map(() => '?').join(',');
-            [txns] = await p.query("SELECT i.item, SUM(i.quantity) stock_qty, COALESCE(-SUM(CASE WHEN i.amount<0 THEN i.amount ELSE 0 END),0) purch_val, COALESCE(SUM(CASE WHEN i.amount<0 THEN i.quantity ELSE 0 END),0) purch_qty FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=? GROUP BY i.item", [...names, pf, to]);
+        for (let index = 0; index < names.length; index += 80) {
+            const batch = names.slice(index, index + 80);
+            let ph = batch.map(() => '?').join(',');
+            const [batchRows] = await p.query("SELECT i.item, SUM(i.quantity) stock_qty, COALESCE(-SUM(CASE WHEN i.amount<0 THEN i.amount ELSE 0 END),0) purch_val, COALESCE(SUM(CASE WHEN i.amount<0 THEN i.quantity ELSE 0 END),0) purch_qty FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=? GROUP BY i.item", [...batch, pf, to]);
+            txns.push(...batchRows);
         }
         let txnMap = {};
         txns.forEach(t => { txnMap[t.item] = t; });
@@ -2781,15 +3304,15 @@ app.get('/api/items/summary', async (req, res) => {
         let periodFrom = cfgRes.data[0]?.value || '2025-04-01';
         let pf = req.query.from || req.query.periodFrom || periodFrom;
         let to = req.query.to || new Date().toISOString().slice(0, 10);
-        let conditions, salesTypes = "'Sales','Sales Gear'";
+        let conditions, salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
         if (main === 'Spares Sales') {
             conditions = ["(s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Spear Part') OR s.parent='Spear Part')"];
             } else if (main === 'Welcome Kit Sales') {
-            conditions = ["s.name IN (SELECT DISTINCT i.item FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid WHERE v.voucher_type='Sales Gear')"];
-            salesTypes = "'Sales Gear'";
+            conditions = ["s.name IN (SELECT DISTINCT i.item FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid WHERE v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND EXISTS (SELECT 1 FROM trn_accounting a WHERE a.guid=v.guid AND a.ledger='Welcome Kit Sales'))"];
+            salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
         } else if (main === 'Accessories') {
             conditions = ["(s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR s.parent='Accessories')"];
-            salesTypes = "'Sales'";
+            salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
         } else if (main === 'Accessories & Welcome Kit') {
             conditions = ["(s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR s.parent='Accessories')"];
         } else {
@@ -2811,7 +3334,7 @@ app.get('/api/items/summary', async (req, res) => {
             let nameSet = new Set(names);
             let [extra] = await p.query(
                 "SELECT DISTINCT i.item FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
-                "WHERE v.voucher_type IN ('Sales','Credit Note') AND v.date>=? AND v.date<=? " +
+                "WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') OR v.voucher_type='Credit Note') AND v.date>=? AND v.date<=? " +
                 "AND v.guid IN (SELECT a.guid FROM trn_accounting a JOIN mst_ledger l ON l.name=a.ledger WHERE l.name='Welcome Kit Sales') " +
                 "AND i.item NOT IN (" + names.map(() => '?').join(',') + ")",
                 [pf, to, ...names]);
@@ -2822,7 +3345,8 @@ app.get('/api/items/summary', async (req, res) => {
             let [extra] = await p.query(
                 "SELECT DISTINCT i.item FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
                 "JOIN mst_stock_item si ON si.name=i.item " +
-                "WHERE v.voucher_type='Sales Gear' " +
+                "WHERE v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') " +
+                "AND EXISTS (SELECT 1 FROM trn_accounting a WHERE a.guid=v.guid AND a.ledger IN ('Accessories Sales','Welcome Kit Sales')) " +
                 "AND i.item NOT IN (" + names.map(() => '?').join(',') + ") " +
                 "AND NOT (si.parent IN (SELECT name FROM mst_stock_group WHERE parent='Vehicles') OR si.parent='Vehicles')",
                 [...names]);
@@ -2836,21 +3360,21 @@ app.get('/api/items/summary', async (req, res) => {
                     "WITH voucher_acc AS (" +
                     "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                     "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                    "  WHERE l.name='Accessories Sales' AND v.voucher_type IN ('Sales','Sales Gear','Credit Note') AND v.date>=? AND v.date<=?" +
+                    "  WHERE l.name='Accessories Sales' AND (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') OR v.voucher_type='Credit Note') AND v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     "), voucher_inv_acc AS (" +
                     "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
                     "  FROM trn_voucher v JOIN trn_inventory i ON i.guid=v.guid" +
                     "  JOIN mst_stock_item si ON si.name=i.item" +
-                    "  WHERE v.voucher_type IN ('Sales','Sales Gear','Credit Note')" +
+                    "  WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') OR v.voucher_type='Credit Note')" +
                     "  AND (si.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR si.parent='Accessories')" +
                     "  AND v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     ") SELECT i.item," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount) ELSE 0 END),0) AS purch_val," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales','Sales Gear') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales','Sales Gear') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.amount) ELSE 0 END),0) AS purch_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS cn_val" +
                     " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
@@ -2864,7 +3388,7 @@ app.get('/api/items/summary', async (req, res) => {
                     "WITH voucher_acc AS (" +
                     "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                     "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                    "  WHERE l.name='Welcome Kit Sales' AND v.voucher_type IN ('Sales Gear','Sales','Credit Note') AND v.date>=? AND v.date<=?" +
+                    "  WHERE l.name='Welcome Kit Sales' AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name IN ('Sales','Credit Note')) AND v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     "), voucher_inv_acc AS (" +
                     "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
@@ -2872,10 +3396,10 @@ app.get('/api/items/summary', async (req, res) => {
                     "  WHERE v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     ") SELECT i.item," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount) ELSE 0 END),0) AS purch_val," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.amount) ELSE 0 END),0) AS purch_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS cn_val" +
                     " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
@@ -2889,7 +3413,7 @@ app.get('/api/items/summary', async (req, res) => {
                     "WITH voucher_acc AS (" +
                     "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                     "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                    "  WHERE l.name IN ('Accessories Sales','Welcome Kit Sales') AND v.voucher_type IN ('Sales Gear','Sales','Credit Note') AND v.date>=? AND v.date<=?" +
+                    "  WHERE l.name IN ('Accessories Sales','Welcome Kit Sales') AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name IN ('Sales','Credit Note')) AND v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     "), voucher_inv_acc AS (" +
                     "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
@@ -2899,7 +3423,7 @@ app.get('/api/items/summary', async (req, res) => {
                     "), purch_ledger AS (" +
                     "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as purch_amt" +
                     "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                    "  WHERE v.voucher_type='Purchase' AND l.name IN ('Accessories Purchase','Welcome Kit Purchases') AND v.date>=? AND v.date<=?" +
+                    "  WHERE v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') AND l.name IN ('Accessories Purchase','Welcome Kit Purchases') AND v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     "), purch_inv AS (" +
                     "  SELECT v.guid, SUM(ABS(i.amount)) as inv_total" +
@@ -2907,25 +3431,25 @@ app.get('/api/items/summary', async (req, res) => {
                     "  WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=?" +
                     "  GROUP BY v.guid" +
                     ") SELECT i.item," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount)*pl.purch_amt/NULLIF(pi.inv_total,0) ELSE 0 END),0) AS purch_val," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
-                    " COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales Gear','Sales') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.amount)*pl.purch_amt/NULLIF(pi.inv_total,0) ELSE 0 END),0) AS purch_val," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty," +
+                    " COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS sales_val," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty," +
                     " COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' AND va.guid IS NOT NULL THEN ABS(i.amount)*va.acc_amt/NULLIF(vi.acc_inv,0) ELSE 0 END),0) AS cn_val" +
                     " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
                     " LEFT JOIN voucher_acc va ON va.guid=v.guid" +
                     " LEFT JOIN voucher_inv_acc vi ON vi.guid=v.guid" +
-                    " LEFT JOIN purch_ledger pl ON pl.guid=v.guid AND v.voucher_type='Purchase'" +
-                    " LEFT JOIN purch_inv pi ON pi.guid=v.guid AND v.voucher_type='Purchase'" +
+                    " LEFT JOIN purch_ledger pl ON pl.guid=v.guid AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase')" +
+                    " LEFT JOIN purch_inv pi ON pi.guid=v.guid AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase')" +
                     " WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=? GROUP BY i.item",
                     [pf, to, ...names, pf, to, pf, to, ...names, pf, to, ...names, pf, to]);
                 summaries.forEach(s => { txnMap[s.item] = s; });
             } else {
                 let [summaries] = await p.query(
                     "SELECT i.item, " +
-                    "COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty, " +
-                    "COALESCE(SUM(CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount) ELSE 0 END),0) AS purch_val, " +
+                    "COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.quantity) ELSE 0 END),0) AS purch_qty, " +
+                    "COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.amount) ELSE 0 END),0) AS purch_val, " +
                     "COALESCE(SUM(CASE WHEN v.voucher_type IN (" + salesTypes + ") THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty, " +
                     "COALESCE(SUM(CASE WHEN v.voucher_type IN (" + salesTypes + ") THEN ABS(i.amount) ELSE 0 END),0) AS sales_val, " +
                     "COALESCE(SUM(CASE WHEN v.voucher_type='Credit Note' THEN ABS(i.quantity) ELSE 0 END),0) AS cn_qty, " +
@@ -2934,26 +3458,57 @@ app.get('/api/items/summary', async (req, res) => {
                     "WHERE i.item IN (" + ph + ") AND v.date>=? AND v.date<=? GROUP BY i.item",
                     [...names, pf, to]);
                 summaries.forEach(s => { txnMap[s.item] = s; });
-                let openingItems = names.filter(n => {
-                    let s = txnMap[n];
-                    return s && (+s.purch_qty || 0) === 0 && (+s.sales_qty || 0) > 0;
-                });
-                if (openingItems.length) {
-                    let ph2 = openingItems.map(() => '?').join(',');
-                    let [opPurchases] = await p.query(
-                        "SELECT i.item, SUM(ABS(i.quantity)) AS purch_qty, SUM(ABS(i.amount)) AS purch_val " +
-                        "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
-                        "WHERE i.item IN (" + ph2 + ") AND v.voucher_type='Purchase' " +
-                        "GROUP BY i.item",
-                        openingItems);
-                    for (let op of opPurchases) {
-                        let existing = txnMap[op.item] || {};
-                        existing.purch_qty = +op.purch_qty || 0;
-                        existing.purch_val = +op.purch_val || 0;
-                        txnMap[op.item] = existing;
-                    }
-                }
             }
+        }
+        // Allocate actual Tally freight / carriage / transport charges to the
+        // chassis sold in this period.  This replaces the old fixed ₹710 UI
+        // adjustment and lets the collapsed item row reconcile with batches.
+        let vehicleFreight = {};
+        let vehiclePurchaseMatchMissing = new Set();
+        let vehicleUnmatchedPurchaseCount = {};
+        let vehicleMatched = {};
+        if (main === 'Vehicles' && names.length) {
+            let phFreight = names.map(() => '?').join(',');
+            let [unmatchedSales] = await p.query(
+                "SELECT sold.item, COUNT(*) AS unmatched_count FROM (SELECT DISTINCT sb.item,sb.name FROM trn_batch sb JOIN trn_voucher sv ON sv.guid=sb.guid " +
+                "WHERE sb.item IN (" + phFreight + ") AND sb.name NOT IN ('Primary Batch','') " +
+                "AND sv.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND sv.date>=? AND sv.date<=?) sold " +
+                "LEFT JOIN (SELECT DISTINCT pb.item,pb.name FROM trn_batch pb JOIN trn_voucher pv ON pv.guid=pb.guid " +
+                "WHERE pv.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase')) purchased " +
+                "ON purchased.item=sold.item AND purchased.name=sold.name WHERE purchased.name IS NULL GROUP BY sold.item", [...names, pf, to]);
+            unmatchedSales.forEach(row => {
+                vehiclePurchaseMatchMissing.add(row.item);
+                vehicleUnmatchedPurchaseCount[row.item] = +row.unmatched_count || 0;
+            });
+            // Use the same chassis matches as the expanded table for vehicle
+            // purchase, freight and GP.  Unmatched sales remain visible but
+            // never inflate those three values.
+            let [matchedRows] = await p.query(
+                "SELECT purchased.item, COUNT(DISTINCT purchased.name) AS purch_qty, " +
+                "ROUND(SUM(purchased.purchase_amount),2) AS purch_val, ROUND(SUM(sold.sales_amount),2) AS sales_val " +
+                "FROM (SELECT pb.item,pb.name,SUM(ABS(pb.amount)) AS purchase_amount FROM trn_batch pb JOIN trn_voucher pv ON pv.guid=pb.guid " +
+                "WHERE pb.item IN (" + phFreight + ") AND pb.name NOT IN ('Primary Batch','') " +
+                "AND pv.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') GROUP BY pb.item,pb.name) purchased " +
+                "JOIN (SELECT sb.item,sb.name,SUM(ABS(sb.amount)) AS sales_amount FROM trn_batch sb JOIN trn_voucher sv ON sv.guid=sb.guid " +
+                "WHERE sb.item IN (" + phFreight + ") AND sb.name NOT IN ('Primary Batch','') " +
+                "AND sv.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND sv.date>=? AND sv.date<=? GROUP BY sb.item,sb.name) sold " +
+                "ON sold.item=purchased.item AND sold.name=purchased.name GROUP BY purchased.item",
+                [...names, ...names, pf, to]);
+            matchedRows.forEach(row => { vehicleMatched[row.item] = row; });
+            let [freightRows] = await p.query(
+                "SELECT pb.item, ROUND(SUM(ABS(a.amount) * ABS(pb.amount) / NULLIF(tot.batch_total,0)),2) freight_amount " +
+                "FROM trn_batch pb JOIN trn_voucher pv ON pv.guid=pb.guid " +
+                "JOIN (SELECT DISTINCT sb.item,sb.name FROM trn_batch sb JOIN trn_voucher sv ON sv.guid=sb.guid " +
+                "WHERE sb.item IN (" + phFreight + ") AND sb.name NOT IN ('Primary Batch','') " +
+                "AND sv.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND sv.date>=? AND sv.date<=?) sold " +
+                "ON sold.item=pb.item AND sold.name=pb.name " +
+                "JOIN (SELECT guid,SUM(ABS(amount)) batch_total FROM trn_batch GROUP BY guid) tot ON tot.guid=pb.guid " +
+                "JOIN trn_accounting a ON a.guid=pv.guid JOIN mst_ledger l ON l.name=a.ledger " +
+                "WHERE pv.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') " +
+                "AND (LOWER(l.name) LIKE '%freight%' OR LOWER(l.name) LIKE '%carriage%' OR LOWER(l.name) LIKE '%transport%' OR LOWER(l.name) LIKE '%loading%' OR LOWER(l.name) LIKE '%unloading%' " +
+                "OR LOWER(l.parent) LIKE '%freight%' OR LOWER(l.parent) LIKE '%carriage%' OR LOWER(l.parent) LIKE '%transport%' OR LOWER(l.parent) LIKE '%loading%' OR LOWER(l.parent) LIKE '%unloading%') " +
+                "GROUP BY pb.item", [...names, pf, to]);
+            freightRows.forEach(row => { vehicleFreight[row.item] = +row.freight_amount || 0; });
         }
         let tallyMap = {};
         let hasPeriod = !!(req.query.from || req.query.periodFrom);
@@ -2967,6 +3522,10 @@ app.get('/api/items/summary', async (req, res) => {
             } catch (e) { console.error('Tally closing error:', e.message); }
         }
         let computedStock = {};
+        // The start-of-period valuation is required for Tally-style item GP:
+        // opening stock + purchases − closing stock = cost of goods sold.
+        // Without it, a sale from opening stock was incorrectly reported as ₹0 GP.
+        let computedOpening = {};
         if (names.length) {
             let useFifo = (main === 'Vehicles');
             if (useFifo) {
@@ -2987,6 +3546,25 @@ app.get('/api/items/summary', async (req, res) => {
                     let s = byItem[nm] || { qty: 0, val: 0 };
                     computedStock[nm] = { qty: Math.round(s.qty * 100) / 100, val: Math.round(s.val * 100) / 100 };
                 }
+                let [openingBatches] = await p.query(
+                    "SELECT b.item, b.name as batch, SUM(b.quantity) as net_qty, SUM(b.amount) as net_amt " +
+                    "FROM trn_batch b JOIN trn_voucher v ON v.guid=b.guid " +
+                    "WHERE b.item IN (" + ph4 + ") AND b.name NOT IN ('Primary Batch','') AND v.date<? " +
+                    "GROUP BY b.item, b.name HAVING SUM(b.quantity) > 0",
+                    [...names, pf]);
+                let openingByItem = {};
+                for (let b of openingBatches) {
+                    if (!openingByItem[b.item]) openingByItem[b.item] = { qty: 0, val: 0 };
+                    openingByItem[b.item].qty += +b.net_qty;
+                    openingByItem[b.item].val += Math.abs(+b.net_amt);
+                }
+                for (let nm of names) {
+                    let s = openingByItem[nm] || { qty: 0, val: 0 };
+                    if (!s.qty && !s.val && tallyMap[nm]) {
+                        s = { qty: -(+tallyMap[nm].opening_balance || 0), val: -(+tallyMap[nm].opening_value || 0) };
+                    }
+                    computedOpening[nm] = { qty: Math.round(s.qty * 100) / 100, val: Math.round(s.val * 100) / 100 };
+                }
             } else {
                 let cfgRes = await query("SELECT value FROM config WHERE name = 'Period From'");
                 let periodFromCfg = cfgRes.data[0]?.value || '2025-04-01';
@@ -3004,7 +3582,12 @@ app.get('/api/items/summary', async (req, res) => {
                     let openVal = -(+tly?.opening_value || 0);
                     let txns = txByItem[nm] || [];
                     let rQty = openQty, rVal = openVal;
+                    let openingCaptured = false;
                     for (let tx of txns) {
+                        if (!openingCaptured && String(tx.date).slice(0, 10) >= pf) {
+                            computedOpening[nm] = { qty: Math.round(rQty * 100) / 100, val: rQty > 0 ? Math.round(rVal * 100) / 100 : 0 };
+                            openingCaptured = true;
+                        }
                         let q = +tx.quantity, a = +tx.amount;
                         if (q > 0) {
                             if (tx.voucher_type === 'Credit Note') {
@@ -3020,6 +3603,7 @@ app.get('/api/items/summary', async (req, res) => {
                             if (q < 0) rQty += q;
                         }
                     }
+                    if (!openingCaptured) computedOpening[nm] = { qty: Math.round(rQty * 100) / 100, val: rQty > 0 ? Math.round(rVal * 100) / 100 : 0 };
                     computedStock[nm] = { qty: Math.round(rQty * 100) / 100, val: rQty > 0 ? Math.round(rVal * 100) / 100 : 0 };
                 }
             }
@@ -3029,7 +3613,7 @@ app.get('/api/items/summary', async (req, res) => {
             let pq = +t.purch_qty || 0, pv = +t.purch_val || 0;
             let sq = +t.sales_qty || 0, sv = +t.sales_val || 0;
             let cq = +t.cn_qty || 0, cv = +t.cn_val || 0;
-            let fromOpening = (pq === 0 && sq > 0);
+            let openingVal = Number(computedOpening[row.name]?.val || 0);
             let balQty, balVal;
             if (computedStock[row.name] !== undefined) {
                 balQty = computedStock[row.name].qty;
@@ -3048,10 +3632,42 @@ app.get('/api/items/summary', async (req, res) => {
             // ensure closing stock is non-negative for display (upper table)
             if (balQty < 0) balQty = 0;
             if (balVal < 0) balVal = 0;
-            let cogs = pv + cv - balVal;
-            let gp = fromOpening ? 0 : (sv - cogs);
-            let gpPct = (sv > 0 && !fromOpening) ? (gp / sv * 100) : 0;
-            return { name: row.name, parent: row.parent || '', purch_qty: Math.round(pq * 100) / 100, purch_val: Math.round(pv * 100) / 100, sales_qty: Math.round(sq * 100) / 100, sales_val: Math.round(sv * 100) / 100, cn_qty: Math.round(cq * 100) / 100, cn_val: Math.round(cv * 100) / 100, gp: Math.round(gp * 100) / 100, gp_pct: Math.round(gpPct * 100) / 100, balance_qty: balQty, balance_val: balVal, from_opening: fromOpening };
+            let purchaseMatchMissing = vehiclePurchaseMatchMissing.has(row.name);
+            let unmatchedPurchaseCount = vehicleUnmatchedPurchaseCount[row.name] || 0;
+            let matched = vehicleMatched[row.name];
+            let freightCharges = vehicleFreight[row.name] || 0;
+            let cogs = openingVal + pv - balVal;
+            let gp = sv - cogs - freightCharges;
+            // A vehicle purchased in the period with no sale is inventory, not
+            // cost of goods sold. Prefer the Tally stock-master balance; if it
+            // is not available, retain the purchase as closing stock. This
+            // prevents a purchase-only vehicle from creating a false loss.
+            let purchaseOnlyVehicle = main === 'Vehicles' && pq > 0 && sq === 0 && cq === 0;
+            if (purchaseOnlyVehicle) {
+                let tallyClosingQty = Math.abs(Number(tallyMap[row.name]?.closing_balance) || 0);
+                let tallyClosingVal = Math.abs(Number(tallyMap[row.name]?.closing_value) || 0);
+                balQty = tallyClosingQty || pq;
+                balVal = tallyClosingVal || (pv + freightCharges);
+                gp = 0;
+            }
+            // The collapsed vehicle row must reconcile with its expanded
+            // chassis lines. If a sale has no purchase match it contributes
+            // zero purchase, zero charges and zero GP to this calculation.
+            if (main === 'Vehicles' && sq > 0) {
+                pq = +matched?.purch_qty || 0;
+                pv = +matched?.purch_val || 0;
+                freightCharges = vehicleFreight[row.name] || 0;
+                cogs = pv;
+                gp = (+matched?.sales_val || 0) - cogs - freightCharges;
+                openingVal = 0;
+            }
+            // A margin percentage would mix matched GP with unmatched sales,
+            // so do not present one as reliable until every sold chassis has a
+            // purchase match.
+            let gpPct = (main === 'Vehicles' && unmatchedPurchaseCount) ? null : (sv > 0 ? (gp / sv * 100) : null);
+            let openingPurchase = pq === 0 && sq > 0 ? openingVal : 0;
+            let purchaseBase = pv || openingPurchase;
+            return { name: row.name, parent: row.parent || '', purch_qty: Math.round(pq * 100) / 100, purch_val: Math.round(pv * 100) / 100, opening_purchase_val: Math.round(openingPurchase * 100) / 100, purchase_label: purchaseMatchMissing ? 'Matched purchase only' : (openingPurchase ? 'Opening Purchase' : 'Purchase'), purchase_cost: Math.round((purchaseBase + freightCharges) * 100) / 100, freight_charges: Math.round(freightCharges * 100) / 100, sales_qty: Math.round(sq * 100) / 100, sales_val: Math.round(sv * 100) / 100, cn_qty: Math.round(cq * 100) / 100, cn_val: Math.round(cv * 100) / 100, gp: Math.round(gp * 100) / 100, gp_pct: gpPct == null ? null : Math.round(gpPct * 100) / 100, purchase_match_unavailable: purchaseMatchMissing, unmatched_purchase_count: unmatchedPurchaseCount, balance_qty: balQty, balance_val: balVal, from_opening: false };
         }).filter(item => {
             if (hasPeriod && item.balance_qty > 0) return true;
             let hasTxn = item.purch_qty !== 0 || item.sales_qty !== 0 || item.cn_qty !== 0 || item.purch_val !== 0 || item.sales_val !== 0 || item.cn_val !== 0;
@@ -3072,7 +3688,7 @@ app.get('/api/items/chassis', async (req, res) => {
         let p = await getPool(); if (!p) return res.json({ error: 'No database' });
         let [soldBatches] = await p.query(
             "SELECT DISTINCT b.name FROM trn_batch b JOIN trn_voucher v ON v.guid=b.guid " +
-            "WHERE b.item=? AND b.name NOT IN ('Primary Batch','') AND (v.voucher_type='Sales' OR v.voucher_type='Sales Gear') AND v.date>=? AND v.date<=?",
+            "WHERE b.item=? AND b.name NOT IN ('Primary Batch','') AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND v.date>=? AND v.date<=?",
             [name, pf, t]);
         let batchNames = soldBatches.map(r => r.name);
         let batchRows = [];
@@ -3084,16 +3700,19 @@ app.get('/api/items/chassis', async (req, res) => {
                 "WHERE b.item=? AND b.name IN (" + placeholders + ") ORDER BY v.date, v.guid",
                 [name, ...batchNames]);
         }
+        let [voucherTypes] = await p.query("SELECT name,parent FROM mst_vouchertype WHERE parent IN ('Sales','Purchase') OR name IN ('Sales','Purchase')");
+        const purchaseTypes = new Set(voucherTypes.filter(type => type.parent === 'Purchase' || type.name === 'Purchase').map(type => type.name));
+        const salesTypesForChassis = new Set(voucherTypes.filter(type => type.parent === 'Sales' || type.name === 'Sales').map(type => type.name));
         let purchases = [], sales = [], batches = [], batchMap = {};
         for (let row of batchRows) {
             let parsed = extractChassisEngine(row.narration || '');
             let engine = parsed.engines.length ? parsed.engines[0] : '';
             let amt = Math.abs(parseFloat(row.amount) || 0);
-            if (row.voucher_type === 'Purchase') {
+            if (purchaseTypes.has(row.voucher_type)) {
                 purchases.push({ date: row.date, vch_no: row.voucher_number, party: row.party_name, batch_no: row.name, engine, amount: amt });
-                if (!batchMap[row.name]) batchMap[row.name] = { chassis: row.name, purchase_date: row.date, purchase_vch: row.voucher_number, purchase_amount: amt, sales_date: null, sales_vch: null, sales_party: null, sales_amount: null, gp: null };
-                else batchMap[row.name].purchase_amount = amt;
-            } else if (row.voucher_type === 'Sales' || row.voucher_type === 'Sales Gear') {
+                if (!batchMap[row.name]) batchMap[row.name] = { chassis: row.name, purchase_date: row.date, purchase_vch: row.voucher_number, purchase_guid: row.guid, purchase_amount: amt, freight_charges: 0, sales_date: null, sales_vch: null, sales_party: null, sales_amount: null, gp: null };
+                else { batchMap[row.name].purchase_amount = amt; batchMap[row.name].purchase_guid = row.guid; }
+            } else if (salesTypesForChassis.has(row.voucher_type)) {
                 sales.push({ date: row.date, vch_no: row.voucher_number, party: row.party_name, chassis: row.name, engine, amount: amt });
                 if (batchMap[row.name]) {
                     let b = batchMap[row.name];
@@ -3103,7 +3722,7 @@ app.get('/api/items/chassis', async (req, res) => {
                     b.sales_amount = amt;
                     b.gp = amt - b.purchase_amount;
                 } else {
-                    batchMap[row.name] = { chassis: row.name, purchase_date: null, purchase_vch: null, purchase_amount: null, sales_date: row.date, sales_vch: row.voucher_number, sales_party: row.party_name, sales_amount: amt, gp: null };
+                    batchMap[row.name] = { chassis: row.name, purchase_date: null, purchase_vch: null, purchase_guid: null, purchase_amount: null, freight_charges: 0, sales_date: row.date, sales_vch: row.voucher_number, sales_party: row.party_name, sales_amount: amt, gp: null };
                 }
             }
         }
@@ -3112,9 +3731,9 @@ app.get('/api/items/chassis', async (req, res) => {
             let chassisList = batchesWithoutPurchase.map(b => b.chassis);
             let placeholders = chassisList.map(() => '?').join(',');
             let [invPurchases] = await p.query(
-                "SELECT b.name AS batch_no, v.date, v.voucher_number, v.party_name, b.amount " +
+                "SELECT b.name AS batch_no, v.guid, v.date, v.voucher_number, v.party_name, b.amount " +
                 "FROM trn_batch b JOIN trn_voucher v ON v.guid=b.guid " +
-                "WHERE b.item=? AND b.name IN (" + placeholders + ") AND v.voucher_type='Purchase' ORDER BY v.date, v.guid",
+                "WHERE b.item=? AND b.name IN (" + placeholders + ") AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') ORDER BY v.date, v.guid",
                 [name, ...chassisList]);
             for (let ip of invPurchases) {
                 let amt = Math.abs(parseFloat(ip.amount) || 0);
@@ -3124,8 +3743,27 @@ app.get('/api/items/chassis', async (req, res) => {
                     b.purchase_date = ip.date;
                     b.purchase_vch = ip.voucher_number;
                     b.purchase_amount = amt;
+                    b.purchase_guid = ip.guid;
                     if (b.sales_amount) b.gp = b.sales_amount - amt;
                 }
+            }
+        }
+        // Freight is read from the actual purchase voucher and allocated by
+        // each batch's purchase value.  No fixed per-vehicle charge is used.
+        let purchaseGuids = [...new Set(Object.values(batchMap).map(b => b.purchase_guid).filter(Boolean))];
+        if (purchaseGuids.length) {
+            let placeholders = purchaseGuids.map(() => '?').join(',');
+            let [chargeRows] = await p.query(
+                "SELECT a.guid, ABS(SUM(a.amount)) freight_amount FROM trn_accounting a JOIN mst_ledger l ON l.name=a.ledger " +
+                "WHERE a.guid IN (" + placeholders + ") AND (LOWER(l.name) LIKE '%freight%' OR LOWER(l.name) LIKE '%carriage%' OR LOWER(l.name) LIKE '%transport%' OR LOWER(l.name) LIKE '%loading%' OR LOWER(l.name) LIKE '%unloading%' " +
+                "OR LOWER(l.parent) LIKE '%freight%' OR LOWER(l.parent) LIKE '%carriage%' OR LOWER(l.parent) LIKE '%transport%' OR LOWER(l.parent) LIKE '%loading%' OR LOWER(l.parent) LIKE '%unloading%') GROUP BY a.guid", purchaseGuids);
+            let [totals] = await p.query("SELECT guid,SUM(ABS(amount)) batch_total FROM trn_batch WHERE guid IN (" + placeholders + ") GROUP BY guid", purchaseGuids);
+            let charges = new Map(chargeRows.map(row => [row.guid, +row.freight_amount || 0]));
+            let totalsByGuid = new Map(totals.map(row => [row.guid, +row.batch_total || 0]));
+            for (let batch of Object.values(batchMap)) {
+                let total = totalsByGuid.get(batch.purchase_guid) || 0;
+                batch.freight_charges = total > 0 ? Math.round(((charges.get(batch.purchase_guid) || 0) * (batch.purchase_amount || 0) / total) * 100) / 100 : 0;
+                if (batch.sales_amount != null && batch.purchase_amount != null) batch.gp = Math.round((batch.sales_amount - batch.purchase_amount - batch.freight_charges) * 100) / 100;
             }
         }
         batches = Object.values(batchMap).sort((a, b) => {
@@ -3134,9 +3772,11 @@ app.get('/api/items/chassis', async (req, res) => {
             return da < db ? -1 : da > db ? 1 : 0;
         });
         let totalBatches = batches.length;
-        let sold = batches.filter(b => b.gp !== null).length;
+        let salesTotal = batches.filter(b => b.sales_amount != null).length;
+        let matchedSales = batches.filter(b => b.sales_amount != null && b.gp !== null).length;
+        let unmatchedPurchase = batches.filter(b => b.sales_amount != null && b.purchase_amount == null).length;
         let inStock = batches.filter(b => b.gp === null && b.purchase_date);
-        res.json({ name, purchases, sales, batches, batch_summary: { total_batches: totalBatches, sold, in_stock: inStock.length, sales_with_chassis: sold } });
+        res.json({ name, purchases, sales, batches, batch_summary: { total_batches: totalBatches, sales_total: salesTotal, matched_sales: matchedSales, unmatched_purchase: unmatchedPurchase, in_stock: inStock.length } });
     } catch (err) { console.error('Chassis error:', err.stack); res.status(500).json({ error: err.message }); }
 });
 
@@ -3154,7 +3794,7 @@ app.get('/api/items/party-detail', async (req, res) => {
                 "WITH voucher_acc AS (" +
                 "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                 "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                "  WHERE l.name='Welcome Kit Sales' AND v.voucher_type IN ('Sales Gear','Sales','Credit Note') AND v.date>=? AND v.date<=?" +
+                "  WHERE l.name='Welcome Kit Sales' AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name IN ('Sales','Credit Note')) AND v.date>=? AND v.date<=?" +
                 "  GROUP BY v.guid" +
                 "), voucher_inv_acc AS (" +
                 "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
@@ -3163,12 +3803,12 @@ app.get('/api/items/party-detail', async (req, res) => {
                 "  GROUP BY v.guid" +
                 ") SELECT v.date, v.voucher_type, v.voucher_number, v.party_name," +
                 " ABS(i.quantity) AS qty," +
-                " CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount)" +
+                " CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.amount)" +
                 " ELSE ABS(i.amount)*COALESCE(va.acc_amt,0)/NULLIF(vi.acc_inv,0) END AS amount" +
                 " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
                 " LEFT JOIN voucher_acc va ON va.guid=v.guid" +
                 " LEFT JOIN voucher_inv_acc vi ON vi.guid=v.guid" +
-                " WHERE i.item=? AND v.voucher_type IN ('Purchase','Sales Gear','Sales','Credit Note')" +
+                " WHERE i.item=? AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent IN ('Sales','Purchase') OR name IN ('Sales','Purchase','Credit Note'))" +
                 " AND v.date>=? AND v.date<=? ORDER BY v.date, v.guid";
         } else if (main === 'Accessories & Welcome Kit') {
             accLedger = 'Accessories Sales,Welcome Kit Sales';
@@ -3176,7 +3816,7 @@ app.get('/api/items/party-detail', async (req, res) => {
                 "WITH voucher_acc AS (" +
                 "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                 "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                "  WHERE l.name IN ('Accessories Sales','Welcome Kit Sales') AND v.voucher_type IN ('Sales Gear','Sales','Credit Note') AND v.date>=? AND v.date<=?" +
+                "  WHERE l.name IN ('Accessories Sales','Welcome Kit Sales') AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name IN ('Sales','Credit Note')) AND v.date>=? AND v.date<=?" +
                 "  GROUP BY v.guid" +
                 "), voucher_inv_acc AS (" +
                 "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
@@ -3185,12 +3825,12 @@ app.get('/api/items/party-detail', async (req, res) => {
                 "  GROUP BY v.guid" +
                 ") SELECT v.date, v.voucher_type, v.voucher_number, v.party_name," +
                 " ABS(i.quantity) AS qty," +
-                " CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount)" +
+                " CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.amount)" +
                 " ELSE ABS(i.amount)*COALESCE(va.acc_amt,0)/NULLIF(vi.acc_inv,0) END AS amount" +
                 " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
                 " LEFT JOIN voucher_acc va ON va.guid=v.guid" +
                 " LEFT JOIN voucher_inv_acc vi ON vi.guid=v.guid" +
-                " WHERE i.item=? AND v.voucher_type IN ('Purchase','Sales Gear','Sales','Credit Note')" +
+                " WHERE i.item=? AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent IN ('Sales','Purchase') OR name IN ('Sales','Purchase','Credit Note'))" +
                 " AND v.date>=? AND v.date<=? ORDER BY v.date, v.guid";
         } else {
             accLedger = 'Accessories Sales';
@@ -3198,24 +3838,24 @@ app.get('/api/items/party-detail', async (req, res) => {
                 "WITH voucher_acc AS (" +
                 "  SELECT v.guid, COALESCE(SUM(ABS(a.amount)),0) as acc_amt" +
                 "  FROM trn_voucher v JOIN trn_accounting a ON a.guid=v.guid JOIN mst_ledger l ON l.name=a.ledger" +
-                "  WHERE l.name='Accessories Sales' AND v.voucher_type IN ('Sales','Sales Gear','Credit Note') AND v.date>=? AND v.date<=?" +
+                "  WHERE l.name='Accessories Sales' AND (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') OR v.voucher_type='Credit Note') AND v.date>=? AND v.date<=?" +
                 "  GROUP BY v.guid" +
                 "), voucher_inv_acc AS (" +
                 "  SELECT v.guid, SUM(ABS(i.amount)) as acc_inv" +
                 "  FROM trn_voucher v JOIN trn_inventory i ON i.guid=v.guid" +
                 "  JOIN mst_stock_item si ON si.name=i.item" +
-                "  WHERE v.voucher_type IN ('Sales','Sales Gear','Credit Note')" +
+                "  WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') OR v.voucher_type='Credit Note')" +
                 "  AND (si.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR si.parent='Accessories')" +
                 "  AND v.date>=? AND v.date<=?" +
                 "  GROUP BY v.guid" +
                 ") SELECT v.date, v.voucher_type, v.voucher_number, v.party_name," +
                 " ABS(i.quantity) AS qty," +
-                " CASE WHEN v.voucher_type='Purchase' THEN ABS(i.amount)" +
+                " CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Purchase' OR name='Purchase') THEN ABS(i.amount)" +
                 " ELSE ABS(i.amount)*COALESCE(va.acc_amt,0)/NULLIF(vi.acc_inv,0) END AS amount" +
                 " FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid" +
                 " LEFT JOIN voucher_acc va ON va.guid=v.guid" +
                 " LEFT JOIN voucher_inv_acc vi ON vi.guid=v.guid" +
-                " WHERE i.item=? AND v.voucher_type IN ('Purchase','Sales','Sales Gear','Credit Note')" +
+                " WHERE i.item=? AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent IN ('Sales','Purchase') OR name IN ('Sales','Purchase','Credit Note'))" +
                 " AND v.date>=? AND v.date<=? ORDER BY v.date, v.guid";
         }
         let [txns] = await p.query(cte, [pf, t, pf, t, name, pf, t]);
@@ -3333,253 +3973,92 @@ app.get('/api/income-statement', async (req, res) => {
     } catch (e) { res.json({ error: e.message, rows: [], total_income: 0 }); }
 });
 
-async function computePL(f, t, periodFrom, baseOpening) {
-    let qq = quote;
-    let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-    let dateWhere = "v.date>=" + qq(f) + " AND v.date<=" + qq(t);
-
-    let salesRes = await query("SELECT ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales') AND " + dateWhere);
-    let sales = +(salesRes.data[0]?.val || 0);
-
-    let diRes = await query("SELECT ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Direct Incomes' AND " + dateWhere);
-    let directIncome = +(diRes.data[0]?.val || 0);
-    let iiRes = await query("SELECT ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Indirect Incomes' AND " + dateWhere);
-    let indirectIncome = +(iiRes.data[0]?.val || 0);
-
-    let purchRes = await query("SELECT ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Purchase Accounts' AND " + dateWhere);
-    let purchases = +(purchRes.data[0]?.val || 0);
-
-    let uploadedOpen = null, uploadedClose = null;
-    let monthStart = f.slice(0, 7) + '-01';
-    let upRes = await query("SELECT opening_value, closing_value FROM uploaded_stock WHERE month_date = " + qq(monthStart));
-    if (upRes.data && upRes.data[0]) { uploadedOpen = +upRes.data[0].opening_value; uploadedClose = +upRes.data[0].closing_value; }
-    let osVal = await computeStockWA(periodFrom, f, 'os');
-    let openingStock = uploadedOpen !== null ? uploadedOpen : Math.round((baseOpening + osVal.total) * 1000) / 1000;
-
-    let csVal = await computeStockWA(periodFrom, t, 'cs');
-    let closingStock = uploadedClose !== null ? uploadedClose : Math.round((baseOpening + csVal.total) * 1000) / 1000;
-
-    let directExpenses = 0;
-
-    let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
-    let ieRes = await query("SELECT ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent IN (" + indParents + ") AND " + dateWhere);
-    let indirectExpenses = +(ieRes.data[0]?.val || 0);
-
-    let deprRes = await query("SELECT ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent IN (" + indParents + ") AND (a.ledger LIKE '%Depreciation%' OR a.ledger LIKE '%Depr%' OR a.ledger LIKE '%depreciation%') AND " + dateWhere);
-    let depreciation = +(deprRes.data[0]?.val || 0);
-
-    let intRes = await query("SELECT ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND (l.parent='Finance Cost' OR l.parent IN (" + indParents + ")) AND (a.ledger LIKE '%Interest%' OR a.ledger LIKE '%interest%' OR a.ledger LIKE '%Interst%' OR a.ledger LIKE '%interst%' OR a.ledger LIKE '%Int %') AND " + dateWhere);
-    let interest = +(intRes.data[0]?.val || 0);
-
-    let operatingExpenses = Math.round((indirectExpenses - depreciation - interest) * 1000) / 1000;
-    let grossProfit = Math.round((sales + directIncome + closingStock - openingStock - purchases - directExpenses) * 1000) / 1000;
-    let ebitda = Math.round((grossProfit - operatingExpenses) * 1000) / 1000;
-    let ebit = Math.round((ebitda - depreciation - interest) * 1000) / 1000;
-    let pbt = Math.round((ebit + indirectIncome) * 1000) / 1000;
-    let taxRate = 0.25168;
-    let tax = pbt > 0 ? Math.round(pbt * taxRate * 1000) / 1000 : 0;
-    let pat = Math.round((pbt - tax) * 1000) / 1000;
-    let netProfit = Math.round((grossProfit - indirectExpenses) * 1000) / 1000;
-
-    return {
-        sales, direct_income: directIncome, indirect_income: indirectIncome, purchases,
-        opening_stock: openingStock, closing_stock: -closingStock,
-        direct_expenses: directExpenses,
-        indirect_expenses: indirectExpenses,
-        operating_expenses: operatingExpenses,
-        depreciation, interest,
-        gross_profit: grossProfit, ebitda, ebit,
-        net_profit: netProfit, pbt, tax, pat,
-        uploaded_opening: uploadedOpen, uploaded_closing: uploadedClose
-    };
+async function getPLReport(from, to) {
+    const [dates, stockRows, financialRows] = await Promise.all([
+        query("SELECT MIN(DATE_FORMAT(date,'%Y-%m-%d')) first_date,MAX(DATE_FORMAT(date,'%Y-%m-%d')) last_date FROM trn_voucher"),
+        getTallyPLStockRows(from, to),
+        getTallyPLFinancialRows(from, to)
+    ]);
+    const lastStock = stockRows.at(-1)?.to || '';
+    const lastData = [dates.data[0]?.last_date, lastStock, financialRows.at(-1)?.to].filter(Boolean).map(d => String(d).slice(0,10)).sort().at(-1);
+    const firstData = [dates.data[0]?.first_date, stockRows[0]?.from, financialRows[0]?.from]
+        .filter(Boolean).map(date => String(date).slice(0,7) + '-01').sort()[0];
+    const f = from || firstData;
+    const t = to && (!lastData || to < lastData) ? to : lastData;
+    if (!f || !t || f > t) return { months: [], labels: [], data: [], sections: {}, warnings: ['No saved data for this period.'] };
+    let fallbackBase;
+    return buildPLReport({ query, from: f, to: t, stockRows, financialRows,
+        fallbackStock: async (start, end) => {
+            const uploaded = await query('SELECT opening_value,closing_value FROM uploaded_stock WHERE month_date=?', [start.slice(0,7) + '-01']);
+            const up = uploaded.data[0];
+            if (up && up.opening_value != null && up.closing_value != null && start.endsWith('-01') && end === new Date(Date.UTC(+end.slice(0,4), +end.slice(5,7), 0)).toISOString().slice(0,10))
+                return { opening: +up.opening_value, closing: +up.closing_value, source: 'uploaded' };
+            if (!fallbackBase) {
+                const config = await query("SELECT value FROM config WHERE name='Period From'");
+                const base = await query("SELECT COALESCE(-SUM(COALESCE(opening_value,0)),0) value FROM mst_stock_item WHERE parent IN (SELECT name FROM mst_stock_group WHERE parent IN ('Accessories','Vehicles') OR name IN ('Accessories','Vehicles')) OR COALESCE(parent,'')=''");
+                fallbackBase = { from: config.data[0]?.value || firstData, value: +base.data[0]?.value || 0 };
+            }
+            const opening = await computeStockWA(fallbackBase.from, start, 'os');
+            const closing = await computeStockWA(fallbackBase.from, end, 'cs');
+            return { opening: Math.round((fallbackBase.value + opening.total)*1000)/1000, closing: Math.round((fallbackBase.value + closing.total)*1000)/1000, source: 'calculated' };
+        }
+    });
 }
-
 app.get('/api/pl-detailed', async (req, res) => {
-    try {
-        let { from, to } = req.query;
-        let cfgRes = await query("SELECT value FROM config WHERE name='Period From'");
-        let periodFrom = cfgRes.data[0]?.value || '2025-06-01';
-        let baseOpen = await query("SELECT ROUND(COALESCE(-SUM(COALESCE(opening_value,0)),0),2) os FROM mst_stock_item WHERE parent IN (SELECT name FROM mst_stock_group WHERE parent IN ('Accessories','Vehicles') OR name IN ('Accessories','Vehicles')) OR COALESCE(parent,'')=''");
-        let baseOpening = +(baseOpen.data[0]?.os || 0);
-        let now = new Date();
-        let defTo = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(new Date(now.getFullYear(), now.getMonth()+1, 0).getDate()).padStart(2,'0');
-        let f = from || periodFrom;
-        let t = to || defTo;
-        let result = await computePL(f, t, periodFrom, baseOpening);
-        res.json(result);
-    } catch (e) { res.json({ error: e.message }); }
+    try { res.json(totalPLReport(await getPLReport(req.query.from, req.query.to))); }
+    catch (error) { res.status(500).json({ error: error.message }); }
 });
-
 app.get('/api/pl-monthwise', async (req, res) => {
-    try {
-        let { from, to } = req.query;
-        let cfgRes = await query("SELECT value FROM config WHERE name='Period From'");
-        let periodFrom = cfgRes.data[0]?.value || '2025-06-01';
-        let baseOpen = await query("SELECT ROUND(COALESCE(-SUM(COALESCE(opening_value,0)),0),2) os FROM mst_stock_item WHERE parent IN (SELECT name FROM mst_stock_group WHERE parent IN ('Accessories','Vehicles') OR name IN ('Accessories','Vehicles')) OR COALESCE(parent,'')=''");
-        let baseOpening = +(baseOpen.data[0]?.os || 0);
-        let now = new Date();
-        let defTo = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(new Date(now.getFullYear(), now.getMonth()+1, 0).getDate()).padStart(2,'0');
-        let f = from || periodFrom;
-        let t = to || defTo;
-
-        let months = [], labels = [];
-        let cur = new Date(f);
-        let end = new Date(t);
-        let mons = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-        while (cur <= end) {
-            let y = cur.getFullYear();
-            let m = cur.getMonth() + 1;
-            let ms = y + '-' + String(m).padStart(2,'0') + '-01';
-            let me = y + '-' + String(m).padStart(2,'0') + '-' + String(new Date(y, m, 0).getDate()).padStart(2,'0');
-            months.push({ start: ms, end: me });
-            labels.push(mons[+m-1] + "-" + String(y).slice(2));
-            cur.setMonth(cur.getMonth() + 1);
-        }
-
-        let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-        let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
-        let dateWhere = "v.date>=" + qq(f) + " AND v.date<=" + qq(t);
-
-        let [salesRes, diRes, iiRes, purchRes, ieRes, deprRes, intRes, upRes] = await Promise.all([
-            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales') AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
-            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Direct Incomes' AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
-            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Indirect Incomes' AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
-            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Purchase Accounts' AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
-            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent IN (" + indParents + ") AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
-            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent IN (" + indParents + ") AND (a.ledger LIKE '%Depreciation%' OR a.ledger LIKE '%Depr%' OR a.ledger LIKE '%depreciation%') AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
-            query("SELECT DATE_FORMAT(v.date,'%Y-%m') mo, ROUND(-SUM(a.amount),3) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND (l.parent='Finance Cost' OR l.parent IN (" + indParents + ")) AND (a.ledger LIKE '%Interest%' OR a.ledger LIKE '%interest%' OR a.ledger LIKE '%Interst%' OR a.ledger LIKE '%interst%' OR a.ledger LIKE '%Int %') AND " + dateWhere + " GROUP BY mo ORDER BY mo"),
-            query("SELECT DATE_FORMAT(month_date,'%Y-%m') mo, opening_value, closing_value FROM uploaded_stock WHERE month_date>=" + qq(f) + " AND month_date<=" + qq(t))
-        ]);
-
-        let moMap = (res) => { let m = {}; (res.data || []).forEach(r => { m[r.mo] = +r.val; }); return m; };
-        let salesM = moMap(salesRes), diM = moMap(diRes), iiM = moMap(iiRes), purM = moMap(purchRes);
-        let ieM = moMap(ieRes), depM = moMap(deprRes), intM = moMap(intRes);
-        let upMap = {};
-        (upRes.data || []).forEach(r => { upMap[r.mo] = { o: +r.opening_value, c: +r.closing_value }; });
-
-        let p = await getPool();
-        let [txns] = await p.query(
-            "SELECT i.item, v.date, v.voucher_type, i.quantity, i.rate, i.amount " +
-            "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
-            "JOIN mst_stock_item s ON i.item=s.name " +
-            "LEFT JOIN mst_stock_group sg ON s.parent = sg.name " +
-            "WHERE v.date>=? AND v.date<=? " +
-            "AND (sg.parent IN ('Accessories','Vehicles') OR sg.name IN ('Accessories','Vehicles') OR COALESCE(s.parent,'')='') " +
-            "ORDER BY i.item, v.date, v.guid", [periodFrom, t]);
-        let grouped = {};
-        for (let tx of txns) { if (!grouped[tx.item]) grouped[tx.item] = []; grouped[tx.item].push(tx); }
-
-        let boundaries = months.map(m => m.end);
-        let stockSnapshots = {};
-        for (let b of boundaries) stockSnapshots[b] = 0;
-        for (let [name, list] of Object.entries(grouped)) {
-            let rQty = 0, rVal = 0, lastRate = 0;
-            let bi = 0;
-            for (let tx of list) {
-                while (bi < boundaries.length && tx.date > new Date(boundaries[bi])) {
-                    let val = rQty > 0 ? rVal : (rQty < 0 && lastRate > 0 ? rQty * lastRate : 0);
-                    stockSnapshots[boundaries[bi]] += Math.round(val * 100) / 100;
-                    bi++;
-                }
-                let q = +tx.quantity, a = +tx.amount;
-                if (q > 0) {
-                    if (tx.voucher_type === 'Credit Note') {
-                        if (rQty > 0) { let waRate = rVal / rQty; rQty += q; rVal += q * waRate; }
-                        else if (rQty < 0) { let fill = Math.min(q, -rQty); rQty += fill; q -= fill; if (q > 0) rQty += q; }
-                        else { rQty += q; }
-                    } else {
-                        lastRate = Math.abs(a) / q;
-                        if (rQty < 0) { let fill = Math.min(q, -rQty); rQty += fill; q -= fill; if (q > 0) { let rate = Math.abs(a) / (+tx.quantity); rQty += q; rVal += q * rate; } }
-                        else { rQty += q; rVal += Math.abs(a); }
-                    }
-                } else if (q < 0) {
-                    if (rQty > 0) { let rate = rVal / rQty; let consume = Math.min(Math.abs(q), rQty); rQty -= consume; rVal -= consume * rate; q += consume; }
-                    if (q < 0) rQty += q;
-                }
-            }
-            for (let bi2 = bi; bi2 < boundaries.length; bi2++) {
-                let val = rQty > 0 ? rVal : (rQty < 0 && lastRate > 0 ? rQty * lastRate : 0);
-                stockSnapshots[boundaries[bi2]] += Math.round(val * 100) / 100;
-            }
-        }
-
-        let data = [];
-        let prevClose = 0;
-        let cumPbt = 0, cumTax = 0;
-        for (let i = 0; i < months.length; i++) {
-            let mo = months[i].start.slice(0, 7);
-            let sales = +(salesM[mo] || 0), directIncome = +(diM[mo] || 0), indirectIncome = +(iiM[mo] || 0);
-            let purchases = +(purM[mo] || 0), indirectExpenses = +(ieM[mo] || 0);
-            let depreciation = +(depM[mo] || 0), interest = +(intM[mo] || 0);
-            let uploadedOpen = upMap[mo] ? upMap[mo].o : null, uploadedClose = upMap[mo] ? upMap[mo].c : null;
-            let stockAtBoundary = stockSnapshots[months[i].end] || 0;
-            let openingStock = uploadedOpen !== null ? uploadedOpen : Math.round((baseOpening + prevClose) * 1000) / 1000;
-            let closingStock = uploadedClose !== null ? uploadedClose : Math.round((baseOpening + stockAtBoundary) * 1000) / 1000;
-            prevClose = stockAtBoundary;
-            let directExpenses = 0;
-            let operatingExpenses = Math.round((indirectExpenses - depreciation - interest) * 1000) / 1000;
-            let grossProfit = Math.round((sales + directIncome + closingStock - openingStock - purchases - directExpenses) * 1000) / 1000;
-            let ebitda = Math.round((grossProfit - operatingExpenses) * 1000) / 1000;
-            let ebit = Math.round((ebitda - depreciation - interest) * 1000) / 1000;
-            let pbt = Math.round((ebit + indirectIncome) * 1000) / 1000;
-            cumPbt += pbt;
-            let taxRate = 0.315;
-            let tax = cumPbt > 0 ? Math.round((cumPbt * taxRate - cumTax) * 1000) / 1000 : 0;
-            if (tax < 0) tax = 0;
-            cumTax += tax;
-            let pat = Math.round((pbt - tax) * 1000) / 1000;
-            let netProfit = Math.round((grossProfit - indirectExpenses) * 1000) / 1000;
-            data.push({
-                sales, direct_income: directIncome, indirect_income: indirectIncome, purchases,
-                opening_stock: openingStock, closing_stock: -closingStock,
-                direct_expenses: directExpenses, indirect_expenses: indirectExpenses,
-                operating_expenses: operatingExpenses, depreciation, interest,
-                gross_profit: grossProfit, ebitda, ebit,
-                net_profit: netProfit, pbt, tax, pat,
-                uploaded_opening: uploadedOpen, uploaded_closing: uploadedClose
-            });
-        }
-        res.json({ months: months.map(m => m.start), labels, data });
-    } catch (e) { res.json({ error: e.message }); }
+    try { res.json(await getPLReport(req.query.from, req.query.to)); }
+    catch (error) { res.status(500).json({ error: error.message }); }
+});
+// The Mindmap and P&L share the same saved totals and reconciliation.
+app.get('/api/mindmap/summary', async (req, res) => {
+    try { res.json(totalPLReport(await getPLReport(req.query.from, req.query.to))); }
+    catch (error) { res.status(500).json({ error: error.message }); }
 });
 
 // === P&L Group Details API (slide-over voucher list) ===
 app.get('/api/pl-group-details', async (req, res) => {
     try {
-        let { group, from, to } = req.query;
-        if (!group) return res.json({ rows: [] });
-        let cfgRes = await query("SELECT value FROM config WHERE name='Period From'");
-        let periodFrom = cfgRes.data[0]?.value || '2025-06-01';
-        let f = from || periodFrom, t = to || '2027-03-31';
-        let qq = quote;
-        let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-        let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
-        let dateWhere = "v.date>=" + qq(f) + " AND v.date<=" + qq(t);
-        let rows = [];
-        if (group === 'Sales Account') {
-            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales') AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
-            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: 0, credit: +x.amount, ledger: x.ledger }));
-        } else if (group === 'Purchase Account') {
-            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(-a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Purchase Accounts' AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
-            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: +x.amount, credit: 0, ledger: x.ledger }));
-        } else if (group === 'Direct Income') {
-            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Direct Incomes' AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
-            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: 0, credit: +x.amount, ledger: x.ledger }));
-        } else if (group === 'Indirect Income') {
-            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent='Indirect Incomes' AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
-            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: 0, credit: +x.amount, ledger: x.ledger }));
-        } else if (group === 'Indirect Expenses') {
-            let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, v.party_name, a.ledger, ROUND(-a.amount,2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exclude + " AND l.parent IN (" + indParents + ") AND " + dateWhere + " ORDER BY v.date, v.voucher_number");
-            rows = (r.data || []).map(x => ({ guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, party: x.party_name || '', debit: +x.amount, credit: 0, ledger: x.ledger }));
-        } else if (group === 'Opening Stock' || group === 'Closing Stock') {
-            let isClose = group === 'Closing Stock';
-            let stockDate = isClose ? t : f;
-            let r = await query("SELECT s.name item, sg.name grp, ROUND(COALESCE(s.opening_value,0),2) val FROM mst_stock_item s LEFT JOIN mst_stock_group sg ON s.parent=sg.name WHERE (sg.parent IN ('Accessories','Vehicles') OR sg.name IN ('Accessories','Vehicles') OR COALESCE(s.parent,'')='') ORDER BY sg.name, s.name");
-            rows = (r.data || []).map(x => ({ guid: '', date: stockDate, vch_no: '', vch_type: 'Stock', party: x.grp || '', debit: isClose ? 0 : +x.val, credit: isClose ? +x.val : 0, ledger: x.item }));
+        const { group, from, to } = req.query;
+        const selectedMonths = String(req.query.months || '').split(',').filter(m => /^\d{4}-\d{2}$/.test(m));
+        const categories = { 'Sales Account':'sales', 'Purchase Account':'purchases', 'Direct Income':'direct_income', 'Indirect Income':'indirect_income', 'Charges':'freight_charges', 'Direct Expenses':'direct_expenses', 'Indirect Expenses':'indirect_expenses' };
+        if (group === 'Opening Stock' || group === 'Closing Stock') {
+            const report = await getPLReport(from, to);
+            if (selectedMonths.length) report.data = report.data.filter((row,i) => selectedMonths.includes(report.months[i].slice(0,7)));
+            const total = totalPLReport(report);
+            const closing = group === 'Closing Stock';
+            const value = closing ? -total.closing_stock : total.opening_stock;
+            const index = closing ? report.months.length - 1 : 0;
+            return res.json({ group, note:'Saved period stock total. Item-level P&L valuation was not exported from Tally.', rows: report.months.length ? [{ guid:'', date:closing ? (to || '') : report.months[index], vch_no:'', vch_type:'Stock total', party:'', ledger:group, debit:closing ? 0 : value, credit:closing ? value : 0 }] : [] });
         }
-        res.json({ group, rows });
-    } catch (e) { res.json({ error: e.message, rows: [] }); }
+        const category = categories[group];
+        if (!category) return res.json({ group, rows: [] });
+        const masters = await query('SELECT name,parent,primary_group FROM mst_group');
+        const groups = new Map(masters.data.map(row => [row.name, row]));
+        const parents = [...new Set([...groups.keys(), 'Sales Accounts','Accessories Sales','Purchase Accounts','Direct Incomes','Indirect Incomes','Direct Expenses','Indirect Expenses'])].filter(parent => classifyPL(parent, groups).category === (category === 'freight_charges' ? 'direct_expenses' : category));
+        const income = ['sales','direct_income','indirect_income'].includes(category);
+        const monthWhere = selectedMonths.length ? " AND DATE_FORMAT(v.date,'%Y-%m') IN (" + selectedMonths.map(() => '?').join(',') + ')' : '';
+        const chargeMatch = "(LOWER(l.name) LIKE '%freight%' OR LOWER(l.name) LIKE '%carriage%' OR LOWER(l.name) LIKE '%transport%' OR LOWER(l.name) LIKE '%loading%' OR LOWER(l.name) LIKE '%unloading%' OR LOWER(l.parent) LIKE '%freight%' OR LOWER(l.parent) LIKE '%carriage%' OR LOWER(l.parent) LIKE '%transport%' OR LOWER(l.parent) LIKE '%loading%' OR LOWER(l.parent) LIKE '%unloading%')";
+        const chargeWhere = category === 'freight_charges' ? ' AND ' + chargeMatch : category === 'direct_expenses' ? ' AND NOT ' + chargeMatch : '';
+        const where = 'l.parent IN (' + parents.map(() => '?').join(',') + ')' + chargeWhere + (from ? ' AND v.date>=?' : '') + (to ? ' AND v.date<?' : '') + monthWhere;
+        const params = [...parents, ...(from ? [from] : []), ...(to ? [exclusiveEndDate(to)] : []), ...selectedMonths];
+        const result = await query("SELECT v.guid,v.date,COALESCE(v.voucher_number,'') vch_no,v.voucher_type,v.party_name,a.ledger,a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger l ON a.ledger=l.name WHERE " + where + ' ORDER BY v.date,v.voucher_number', params);
+        const rows = result.data.map(row => ({ guid:row.guid,date:row.date,vch_no:row.vch_no,vch_type:row.voucher_type,party:row.party_name || '',ledger:row.ledger,debit:income ? 0 : -Number(row.amount),credit:income ? Number(row.amount) : 0 }));
+        let note;
+        if (['sales','purchases','direct_income'].includes(category)) {
+            const report = await getPLReport(from, to);
+            const total = report.data.reduce((sum, row, i) => !selectedMonths.length || selectedMonths.includes(report.months[i].slice(0,7)) ? sum + row[category] : sum, 0);
+            const voucherTotal = rows.reduce((sum,row) => sum + (income ? row.credit : row.debit), 0);
+            const difference = Math.round((total - voucherTotal) * 1000) / 1000;
+            if (Math.abs(difference) >= 0.005) {
+                rows.push({guid:'', date:'', vch_no:'', vch_type:'Reconciliation', party:'', ledger:'Difference to P&L total', debit:income ? 0 : difference, credit:income ? difference : 0});
+                note = 'The reconciliation row shows the difference between exported vouchers and the P&L total.';
+            }
+        }
+        res.json({ group, rows, note });
+    } catch (error) { res.status(500).json({ error:error.message, rows:[] }); }
 });
 
 // === AR/AP (Accounts Receivable / Payable) API ===
@@ -3588,76 +4067,11 @@ const AR_DEBTOR = "'Sundry Debtors','Booking Debtors','Billing Debtors','Dealer 
 const AP_CREDITOR = "'Sundry Creditors','Workshop Creditors','Royal Enfield Creditors','RE GMA/Spares Creditors'";
 const AR_IS_REC = "m.parent IN (" + AR_DEBTOR + ") OR m.parent LIKE '% Debtors'";
 
-app.get('/api/arap', async (req, res) => {
-    try {
-        let { side, search, from, to } = req.query;
-        side = (side || 'AR').toUpperCase();
-        let qq = quote;
-        let searchWhere = search ? " AND (a.ledger LIKE " + qq('%' + search + '%') + " OR m.mailing_state LIKE " + qq('%' + search + '%') + ")" : '';
-        let where = side === 'AP'
-            ? " AND g.primary_group = 'Sundry Creditors'"
-            : " AND g.primary_group = 'Sundry Debtors'";
-        let r = await query(
-            "SELECT a.ledger, m.parent grp, m.is_deemedpositive, ROUND(SUM(a.amount),2) bal, COUNT(*) linecnt, " +
-            "MAX(v.date) last_date, m.mailing_address addr, m.mailing_state state, m.mailing_pincode pincode, " +
-            "m.email email, m.mobile mobile, COALESCE(m.gstn,'') gstn, " +
-            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)<=30 THEN a.amount END),0) age_c, " +
-            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>30 AND DATEDIFF(CURDATE(), v.date)<=60 THEN a.amount END),0) age_b30, " +
-            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>60 AND DATEDIFF(CURDATE(), v.date)<=90 THEN a.amount END),0) age_b60, " +
-            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>90 AND DATEDIFF(CURDATE(), v.date)<=120 THEN a.amount END),0) age_b90, " +
-            "COALESCE(SUM(CASE WHEN a.amount>0 AND DATEDIFF(CURDATE(), v.date)>120 THEN a.amount END),0) age_90 " +
-            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger JOIN mst_group g ON g.name=m.parent " +
-            "WHERE 1=1 " + where + searchWhere + " GROUP BY a.ledger, m.parent, m.is_deemedpositive, m.mailing_address, m.mailing_state, m.mailing_pincode, m.email, m.mobile, m.gstn " +
-            "HAVING ABS(bal) > 0.005 ORDER BY ABS(bal) DESC"
-        );
-        let rows = (r.data || []).map(x => ({
-            ledger: x.ledger, group: x.grp, is_receivable: side === 'AR',
-            balance: +x.bal, lines: +x.linecnt, last_date: x.last_date,
-            address: x.addr || '', state: x.state || '', pincode: x.pincode || '',
-            email: x.email || '', mobile: x.mobile || '', gstn: x.gstn,
-            aging: { current: +x.age_c, b30: +x.age_b30, b60: +x.age_b60, b90: +x.age_b90, over90: +x.age_90 }
-        }));
-        let total = rows.reduce((s, x) => s + x.balance, 0);
-        let positive = rows.filter(x => x.balance > 0);
-        let negative = rows.filter(x => x.balance < 0);
-        let receivable = side === 'AR' ? positive.reduce((s, x) => s + x.balance, 0) : negative.reduce((s, x) => s + (-x.balance), 0);
-        res.json({ side, rows, total: +total.toFixed(2), receivable: +receivable.toFixed(2), count: rows.length });
-    } catch (e) { console.error('arap err', e.stack); res.json({ error: e.message, rows: [], total: 0, receivable: 0, count: 0 }); }
+app.get('/api/arap',async(req,res)=>{
+ try{const d=await buildARAP(query,req.query);const side=(req.query.side||'AR').toUpperCase();const rows=d.parties.filter(p=>p.side===side&&Math.abs(p.balance)>.005&&(!req.query.search||p.name.toLowerCase().includes(String(req.query.search).toLowerCase()))).map(p=>({ledger:p.name,group:p.group,is_receivable:side==='AR',balance:p.balance,outstanding:p.outstanding,advance:p.advance,aging:null}));res.json({side,rows,total:rows.reduce((s,p)=>s+p.balance,0),receivable:rows.reduce((s,p)=>s+p.outstanding,0),count:rows.length,warning:d.warning});}catch(e){res.status(400).json({error:e.message});}
 });
-
-app.get('/api/arap/party', async (req, res) => {
-    try {
-        let { ledger, side } = req.query;
-        if (!ledger) return res.json({ error: 'ledger required', lines: [] });
-        side = (side || 'AR').toUpperCase();
-        let qq = quote;
-        let r = await query(
-            "SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, " +
-            "a.amount, ROUND(a.amount,2) amt, a.ledger " +
-            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid " +
-            "WHERE a.ledger = " + qq(ledger) + " ORDER BY v.date, a.id"
-        );
-        let amtBal = 0;
-        let today = new Date().toISOString().slice(0, 10);
-        let aging = { current: 0, b30: 0, b60: 0, b90: 0, over90: 0 };
-        let lines = (r.data || []).map(x => {
-            amtBal += +x.amt;
-            let line = { guid: x.guid, date: x.date, vch_no: x.vch_no, vch_type: x.voucher_type, amount: +x.amt };
-            let amt = +x.amt;
-            if (amt > 0) {
-                let days = Math.max(0, Math.round((new Date(today) - new Date(x.date)) / 86400000));
-                if (days <= 30) aging.current += amt;
-                else if (days <= 60) aging.b30 += amt;
-                else if (days <= 90) aging.b60 += amt;
-                else if (days <= 120) aging.b90 += amt;
-                else aging.over90 += amt;
-            }
-            return line;
-        });
-        let lit = side === 'AR' ? { current: aging.current, b30: aging.b30, b60: aging.b60, b90: aging.b90, over90: aging.over90 }
-                     : { current: -aging.current, b30: -aging.b30, b60: -aging.b60, b90: -aging.b90, over90: -aging.over90 };
-        res.json({ ledger, side, lines, balance: +amtBal.toFixed(2), aging });
-    } catch (e) { console.error('arap party err', e.stack); res.json({ error: e.message, lines: [], balance: 0 }); }
+app.get('/api/arap/party',async(req,res)=>{
+ try{const d=await buildARAP(query,req.query);const p=d.parties.find(p=>p.name===req.query.ledger);if(!p)return res.status(404).json({error:'Party not found'});res.json({ledger:p.name,side:p.side,lines:p.lines,balance:p.balance,outstanding:p.outstanding,aging:null,warning:d.warning});}catch(e){res.status(400).json({error:e.message});}
 });
 
 // === AR/AP Overview (full dashboard) ===
@@ -3714,152 +4128,95 @@ function fifoAge(partyLines, todayMs, side) {
     });
     return { buckets, oldestDays };
 }
-app.get('/api/arap/overview', async (req, res) => {
+app.get('/api/sundry-debtors', async (req, res) => {
     try {
-        let qq = quote;
-        let { from, to, customer, supplier } = req.query;
-        let dateFilter = '';
-        if (from) dateFilter += " AND v.date >= " + qq(from);
-        if (to) dateFilter += " AND v.date <= " + qq(to);
-        let custFilter = customer ? " AND a.ledger LIKE " + qq('%' + customer + '%') : '';
-        let suppFilter = supplier ? " AND a.ledger LIKE " + qq('%' + supplier + '%') : '';
-        let whereAR = " AND g.primary_group = 'Sundry Debtors'";
-        let whereAP = " AND g.primary_group = 'Sundry Creditors'";
-        let lineCols = "m.mailing_state state, m.mailing_address addr, COALESCE(m.email,'') email, COALESCE(m.mobile,'') mobile, COALESCE(m.gstn,'') gstn";
-        let lineSQL = (where) => "SELECT a.ledger, m.parent grp, m.closing_balance cl_bal, " + lineCols + ", v.date, a.amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger JOIN mst_group g ON g.name=m.parent WHERE 1=1 " + where + dateFilter;
-        let arLines = (await query(lineSQL(whereAR) + (customer ? " AND a.ledger LIKE " + qq('%' + customer + '%') : ''))).data || [];
-        let apLines = (await query(lineSQL(whereAP) + (supplier ? " AND a.ledger LIKE " + qq('%' + supplier + '%') : ''))).data || [];
-        let todayMs = Date.now();
-        let groupBy = (lines, side) => {
-            let isAR = side === 'AR';
-            let map = {};
-            lines.forEach(l => {
-                if (!map[l.ledger]) map[l.ledger] = { ledger: l.ledger, grp: l.grp, cl_bal: +l.cl_bal, state: l.state, addr: l.addr, email: l.email, mobile: l.mobile, gstn: l.gstn, lines: [] };
-                map[l.ledger].lines.push({ date: l.date, amount: +l.amount });
-            });
-            let out = [];
-            for (let k in map) {
-                let p = map[k];
-                let net = p.lines.reduce((s, l) => s + l.amount, 0);
-                let outstanding = isAR ? Math.max(0, -net) : Math.max(0, net);
-                let totalIn = p.lines.filter(l => isAR ? l.amount < 0 : l.amount > 0).reduce((s, l) => s + Math.abs(l.amount), 0);
-                let totalOut = p.lines.filter(l => isAR ? l.amount > 0 : l.amount < 0).reduce((s, l) => s + Math.abs(l.amount), 0);
-                let lastDate = p.lines.length ? p.lines.map(l => l.date).sort((a, b) => new Date(b) - new Date(a))[0] : null;
-                let lastPay = p.lines.filter(l => isAR ? l.amount > 0 : l.amount < 0).map(l => l.date).sort((a, b) => new Date(b) - new Date(a))[0] || null;
-                let { buckets, oldestDays } = fifoAge(p.lines, todayMs, side);
-                out.push({
-                    ledger: p.ledger, grp: p.grp, state: p.state, addr: p.addr, email: p.email, mobile: p.mobile, gstn: p.gstn,
-                    bal: +net.toFixed(2), outstanding: +outstanding.toFixed(2),
-                    total_in: +totalIn.toFixed(2), total_out: +totalOut.toFixed(2),
-                    linecnt: p.lines.length, last_date: lastDate, last_pay_date: lastPay, oldest_days: oldestDays,
-                    age_nd: +buckets.notDue.toFixed(2), age_b30: +buckets.b30.toFixed(2), age_b60: +buckets.b60.toFixed(2),
-                    age_b90: +buckets.b90.toFixed(2), age_b180: +buckets.b180.toFixed(2), age_180: +buckets.over180.toFixed(2)
-                });
+        const pool = await getPool();
+        if (!pool) return res.status(503).json({error:'No saved Tally database is available.'});
+        const [[settings], [groups], [balances]] = await Promise.all([
+            pool.query("SELECT name,value FROM config WHERE name IN ('Company Name','Period From','Period To')"),
+            pool.query('SELECT name,parent FROM mst_group'),
+            pool.query(`SELECT parent, COUNT(*) AS ledgers, COUNT(closing_balance) AS known,
+                SUM(CASE WHEN closing_balance < 0 THEN ROUND(-closing_balance * 100) ELSE 0 END) AS debit_paise,
+                SUM(CASE WHEN closing_balance > 0 THEN ROUND(closing_balance * 100) ELSE 0 END) AS credit_paise
+                FROM mst_ledger GROUP BY parent`),
+        ]);
+        const config = Object.fromEntries(settings.map(row => [row.name,row.value]));
+        const normalize = value => String(value || '').trim().toLowerCase();
+        const month = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+        const numberedMonth = new RegExp('^\\d{1,4}\\s*' + month + '(?:\\s+de(?:btors|betors|betros))?$','i');
+        const namedMonth = new RegExp('^' + month + '\\s+de(?:btors|betors|betros)$','i');
+        const monthlyGroups = new Map(groups.filter(group => normalize(group.parent) === 'sundry debtors' &&
+            (numberedMonth.test(normalize(group.name)) || namedMonth.test(normalize(group.name))))
+            .map(group => [normalize(group.name),{group:group.name,debit:0,credit:0,ledgers:0,unknown:0}]));
+        const parents = new Map(groups.map(group => [normalize(group.name),normalize(group.parent)]));
+        const monthlyAncestor = parent => {
+            let name = normalize(parent);
+            const visited = new Set();
+            while (name && !monthlyGroups.has(name) && !visited.has(name)) {
+                visited.add(name);
+                name = parents.get(name);
             }
-            return out;
+            return name;
         };
-        let arRows = groupBy(arLines, 'AR');
-        let apRows = groupBy(apLines, 'AP');
-
-        let fmt2 = n => +(+n).toFixed(2);
-        let arBuckets = arapAgeBuckets(arRows);
-        let apBuckets = arapAgeBuckets(apRows);
-        let arTotal = arRows.reduce((s, r) => s + r.outstanding, 0);
-        let apTotal = apRows.reduce((s, r) => s + r.outstanding, 0);
-        let arOverdue = arRows.reduce((s, r) => s + (r.age_b60 + r.age_b90 + r.age_b180 + r.age_180), 0);
-        let apOverdue = apRows.reduce((s, r) => s + (r.age_b60 + r.age_b90 + r.age_b180 + r.age_180), 0);
-        let arOverdueCount = arRows.filter(r => (r.age_b60 + r.age_b90 + r.age_b180 + r.age_180) > 0.005).length;
-        let apOverdueCount = apRows.filter(r => (r.age_b60 + r.age_b90 + r.age_b180 + r.age_180) > 0.005).length;
-        let arExp = arapExpected(arRows, false);
-        let apExp = arapExpected(apRows, true);
-
-        let rankParty = (sideRows, side, topN) => {
-            let out = sideRows.filter(r => r.outstanding > 0.005).map(r => {
-                let overdue = r.age_b60 + r.age_b90 + r.age_b180 + r.age_180;
-                let status = 'Healthy';
-                if (overdue > 0.005 && r.oldest_days <= 60) status = 'Due Soon';
-                else if (r.oldest_days > 180) status = 'Critical';
-                else if (r.oldest_days > 60) status = 'Overdue';
-                return {
-                    name: r.ledger, group: r.grp, state: r.state, email: r.email, mobile: r.mobile, gstn: r.gstn,
-                    outstanding: r.outstanding, total_in: r.total_in, total_out: r.total_out,
-                    overdue: fmt2(overdue), last_pay_date: r.last_pay_date, last_date: r.last_date,
-                    oldest_days: r.oldest_days, status, side,
-                    aging: { notDue: r.age_nd, b30: r.age_b30, b60: r.age_b60, b90: r.age_b90, b180: r.age_b180, over180: r.age_180 }
-                };
-            });
-            let sorted = out.sort((a, b) => b.outstanding - a.outstanding);
-            return { all: sorted, top: sorted.slice(0, topN) };
-        };
-        let _c = rankParty(arRows, 'AR', 10);
-        let _s = rankParty(apRows, 'AP', 10);
-        let allCustomers = _c.all, topCustomers = _c.top;
-        let allSuppliers = _s.all, topSuppliers = _s.top;
-
-        // Trend: last 6 months receivable vs payable (net monthly)
-        let trendQ = "SELECT DATE_FORMAT(v.date,'%Y-%m') ym, " +
-            "SUM(CASE WHEN g.primary_group = 'Sundry Debtors' THEN a.amount ELSE 0 END) rec, " +
-            "SUM(CASE WHEN g.primary_group = 'Sundry Creditors' THEN a.amount ELSE 0 END) pay " +
-            "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid JOIN mst_ledger m ON m.name=a.ledger JOIN mst_group g ON g.name=m.parent " +
-            "WHERE v.date >= DATE_SUB(CURDATE(), INTERVAL 7 MONTH) GROUP BY ym ORDER BY ym";
-        let trendRows = await query(trendQ);
-        let trend = (trendRows.data || []).map(x => ({ month: x.ym, receivable: fmt2(-Math.min(0, +x.rec)), payable: fmt2(Math.max(0, +x.pay)) }));
-
-        // Action center: follow-ups (overdue/high), payments due
-        let followUps = topCustomers.filter(r => r.overdue > 0.005).map(r => {
-            let action = 'Follow up for payment';
-            if (r.oldest_days > 90) action = 'Escalate / legal notice';
-            else if (r.overdue > r.outstanding * 0.5) action = 'Urgent collection call';
-            return { name: r.name, outstanding: r.outstanding, overdue: r.overdue, oldest_bill_days: r.oldest_days, last_payment: r.last_pay_date, action };
-        });
-        let paymentsDue = topSuppliers.map(r => {
-            let due = 'Overdue';
-            let priority = 'High';
-            let daysRemaining = r.overdue > 0.005 ? -r.oldest_days : Math.max(0, 15 - r.oldest_days);
-            if (r.overdue <= 0.005) { due = 'Due soon'; priority = 'Medium'; }
-            return { name: r.name, outstanding: r.outstanding, due_date: r.last_date, days_remaining: daysRemaining, priority, overdue: r.overdue };
-        });
-
-        res.json({
-            ar_buckets: arBuckets, ap_buckets: apBuckets,
-            ar_total: fmt2(arTotal), ap_total: fmt2(apTotal),
-            ar_count: arRows.filter(r => r.outstanding > 0.005).length, ap_count: apRows.filter(r => r.outstanding > 0.005).length,
-            ar_overdue: fmt2(arOverdue), ap_overdue: fmt2(apOverdue),
-            ar_overdue_count: arOverdueCount, ap_overdue_count: apOverdueCount,
-            ar_expected: arExp, ap_expected: apExp,
-            topCustomers, topSuppliers, allCustomers, allSuppliers, trend, followUps, paymentsDue
-        });
-    } catch (e) { console.error('arap overview err', e.stack); res.json({ error: e.message }); }
+        if (typeof req.query.group === 'string') {
+            const key = normalize(req.query.group);
+            const selected = monthlyGroups.get(key);
+            if (!selected) return res.status(404).json({error:'Select a monthly Sundry Debtors group.'});
+            const members = [...parents.keys()].filter(name => monthlyAncestor(name) === key);
+            const placeholders = members.map(() => '?').join(',');
+            const eligible = `LOWER(TRIM(l.parent)) IN (${placeholders})`;
+            const validCutoff = /^\d{4}-\d{2}-\d{2}$/.test(config['Period To'] || '');
+            const cutoff = validCutoff ? 'WHERE v.date < ?' : '';
+            const [[ledgers], [entries]] = await Promise.all([
+                pool.query(`SELECT l.name AS customer,l.closing_balance AS closing,l.opening_balance AS opening FROM mst_ledger l
+                    WHERE ${eligible} ORDER BY l.name`,members),
+                pool.query(`SELECT customer_voucher.customer, v.guid AS voucher, customer_voucher.paise, v.voucher_type,v.voucher_number,v.date AS voucher_date,
+                    vt.parent AS voucher_parent, counterpart.ledger AS counterpart
+                    FROM (SELECT l.name AS customer, a.guid, SUM(ROUND(a.amount * 100)) AS paise FROM mst_ledger l
+                    JOIN trn_accounting a ON a.ledger = l.name WHERE ${eligible} GROUP BY l.name,a.guid) customer_voucher
+                    JOIN trn_voucher v ON v.guid=customer_voucher.guid
+                    LEFT JOIN mst_vouchertype vt ON vt.name=v.voucher_type
+                    LEFT JOIN trn_accounting counterpart ON counterpart.guid=v.guid AND counterpart.ledger<>customer_voucher.customer
+                    ${cutoff}`,validCutoff ? [...members,exclusiveEndDate(config['Period To'])] : members),
+            ]);
+            return res.json({group:selected.group,to:config['Period To'] || null,customers:debtorCustomerRows(ledgers,entries)});
+        }
+        for (const row of balances) {
+            const group = monthlyGroups.get(monthlyAncestor(row.parent));
+            if (!group) continue;
+            group.ledgers += Number(row.ledgers);
+            group.unknown += Number(row.ledgers) - Number(row.known);
+            group.debit += Number(row.debit_paise);
+            group.credit += Number(row.credit_paise);
+        }
+        const rows = [...monthlyGroups.values()].filter(row => row.debit || row.credit || row.unknown)
+            .sort((a,b) => a.group.localeCompare(b.group,'en',{numeric:true}))
+            .map(row => ({group:row.group,ledgers:row.ledgers,debit:row.unknown ? null : row.debit / 100,
+                credit:row.unknown ? null : row.credit / 100,net:row.unknown ? null : (row.debit - row.credit) / 100}));
+        res.json({company:config['Company Name'] || null,from:config['Period From'] || null,to:config['Period To'] || null,rows});
+    } catch (error) {
+        console.error('Sundry debtors report:',error.message);
+        res.status(500).json({error:'Could not load saved debtor balances.'});
+    }
 });
 
-// Customer detail with invoice-wise outstanding
-app.get('/api/arap/customer', async (req, res) => {
-    try {
-        let { ledger, side } = req.query;
-        let isAR = side !== 'AP';
-        if (!ledger) return res.json({ error: 'ledger required' });
-        let qq = quote;
-        let m = await query("SELECT name, parent, mailing_address addr, mailing_state state, COALESCE(mobile,'') mobile, COALESCE(email,'') email, COALESCE(gstn,'') gstn FROM mst_ledger WHERE name=" + qq(ledger) + " LIMIT 1");
-        let meta = (m.data || [])[0] || {};
-        let r = await query("SELECT v.guid, v.date, COALESCE(v.voucher_number,'') vch_no, v.voucher_type, a.amount, a.ledger FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid WHERE a.ledger=" + qq(ledger) + " ORDER BY v.date");
-        let today = new Date().toISOString().slice(0, 10);
-        let lines = (r.data || []).map(x => ({ ...x, amount: +x.amount }));
-        let isInvoice = l => isAR ? l.amount < 0 : l.amount > 0;
-        let invoices = lines.filter(isInvoice).map(x => {
-            let days = Math.max(0, Math.round((new Date(today) - new Date(x.date)) / 86400000));
-            let age = days <= 0 ? 'Not Due' : (days <= 30 ? '0-30' : (days <= 60 ? '31-60' : (days <= 90 ? '61-90' : (days <= 180 ? '91-180' : '180+'))));
-            let status = days <= 30 ? 'Current' : (days <= 60 ? 'Due Soon' : (days <= 90 ? 'Overdue' : 'Critical'));
-            return { guid: x.guid, invoice_no: x.vch_no, invoice_date: x.date, vch_type: x.voucher_type, amount: Math.abs(x.amount), age, status, days };
-        });
-        let totalBilled = invoices.reduce((s, i) => s + i.amount, 0);
-        let receipts = lines.filter(l => !isInvoice(l)).reduce((s, x) => s + Math.abs(x.amount), 0);
-        let lastPay = lines.filter(l => !isInvoice(l)).pop();
-        let net = lines.reduce((s, x) => s + x.amount, 0);
-        let totalOutstanding = isAR ? Math.max(0, -net) : Math.max(0, net);
-        let overdue = invoices.filter(i => i.days > 30).reduce((s, i) => s + i.amount, 0);
-        let oldestDays = invoices.length ? Math.max(...invoices.map(i => i.days)) : 0;
-        res.json({ customer: meta.name || ledger, side, meta, invoices, totalBilled: +totalBilled.toFixed(2), totalReceipts: +receipts.toFixed(2), totalOutstanding: +totalOutstanding.toFixed(2), overdue: +overdue.toFixed(2), oldestDays, lastPaymentDate: lastPay ? lastPay.date : null, creditLimit: null, availableCredit: null, avgPaymentDays: null });
-    } catch (e) { console.error('arap customer err', e.stack); res.json({ error: e.message }); }
+app.get('/api/arap/overview', async (req,res)=>{
+ try {
+  const {parties,...report}=await buildARAP(query,req.query);
+  if(req.query.view==='ledger' && report.bill_source)
+   report.billParties=parties.map(({name,side,invoices})=>({name,side,invoices}));
+  res.json(report);
+ }
+ catch(error){res.status(400).json({error:error.message});}
+});
+app.get('/api/arap/customer',async(req,res)=>{
+ try {
+  if(!req.query.ledger)return res.status(400).json({error:'Ledger required'});
+  const report=await buildARAP(query,req.query);
+  const party=report.parties.find(p=>p.name===req.query.ledger&&p.side===(req.query.side||'AR').toUpperCase());
+  if(!party)return res.status(404).json({error:'Party not found'});
+  res.json({customer:party.name,side:party.side,meta:{...party.meta,group:party.group,state:party.state},as_of:report.as_of,warning:report.warning,bill_source:!!report.bill_source,aging_available:report.aging_available,totalOutstanding:party.outstanding,advance:party.advance,signed_balance:party.balance,totalBilled:null,totalReceipts:null,overdue:party.overdue,oldestDays:party.oldest_days,lastPaymentDate:null,invoices:party.invoices||[],transactions:party.lines});
+ }catch(error){res.status(400).json({error:error.message});}
 });
 
 app.get('/api/direct-income-monthwise', async (req, res) => {
@@ -3949,7 +4306,7 @@ app.get('/api/direct-expenses-monthwise', async (req, res) => {
         let t = to || defTo;
         let qq = quote;
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-        let r = await query("SELECT a.ledger, l.parent, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Direct Expenses' AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, l.parent, month ORDER BY a.ledger, month");
+        let r = await query("SELECT a.ledger, l.parent, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (SELECT name FROM mst_group WHERE primary_group='Direct Expenses') AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, l.parent, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
         let end = new Date(t);
@@ -3988,8 +4345,8 @@ app.get('/api/indirect-expenses-monthwise', async (req, res) => {
         let t = to || defTo;
         let qq = quote;
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-        let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
-        let r = await query("SELECT a.ledger, l.parent, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (" + indParents + ") AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, l.parent, month ORDER BY a.ledger, month");
+        let indParents = "SELECT name FROM mst_group WHERE primary_group='Indirect Expenses'";
+        let r = await query("SELECT a.ledger, l.parent, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (" + indParents + ") AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<" + qq(exclusiveEndDate(t)) + " GROUP BY a.ledger, l.parent, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
         let end = new Date(t);
@@ -4069,7 +4426,7 @@ app.get('/api/depreciation-monthwise', async (req, res) => {
         let t = to || defTo;
         let qq = quote;
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-        let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
+        let indParents = "SELECT name FROM mst_group WHERE primary_group='Indirect Expenses'";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (" + indParents + ") AND (a.ledger LIKE '%Depreciation%' OR a.ledger LIKE '%Depr%' OR a.ledger LIKE '%depreciation%') AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
@@ -4108,7 +4465,7 @@ app.get('/api/finance-cost-monthwise', async (req, res) => {
         let t = to || defTo;
         let qq = quote;
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-        let indParents = "'Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent'";
+        let indParents = "SELECT name FROM mst_group WHERE primary_group='Indirect Expenses'";
         let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (l.parent='Finance Cost' OR l.parent IN (" + indParents + ")) AND (a.ledger LIKE '%Interest%' OR a.ledger LIKE '%interest%' OR a.ledger LIKE '%Interst%' OR a.ledger LIKE '%interst%' OR a.ledger LIKE '%Int %') AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
@@ -4147,7 +4504,7 @@ app.get('/api/sales-monthwise', async (req, res) => {
         let t = to || defTo;
         let qq = quote;
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-        let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales') AND (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
+        let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (SELECT name FROM mst_group WHERE primary_group='Sales Accounts' UNION SELECT 'Accessories Sales') AND (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
         let end = new Date(t);
@@ -4185,7 +4542,7 @@ app.get('/api/purchases-monthwise', async (req, res) => {
         let t = to || defTo;
         let qq = quote;
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
-        let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Purchase Accounts' AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
+        let r = await query("SELECT a.ledger, DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') AND " + exclude + " AND v.date>=" + qq(f) + " AND v.date<=" + qq(t) + " GROUP BY a.ledger, month ORDER BY a.ledger, month");
         let months = [], labels = [];
         let cur = new Date(f);
         let end = new Date(t);
@@ -4412,8 +4769,10 @@ function scanCatalogue() {
     let models = [];
     let modelIndex = {};
 
-    if (fs.existsSync(reImageDir)) {
-        let files = fs.readdirSync(reImageDir, { withFileTypes: true });
+    if (globalThis.__TALLY_IMAGE_FILES || fs.existsSync(reImageDir)) {
+        let files = globalThis.__TALLY_IMAGE_FILES
+            ? globalThis.__TALLY_IMAGE_FILES.map(name => ({ name, isFile: () => true }))
+            : fs.readdirSync(reImageDir, { withFileTypes: true });
         for (let f of files) {
             if (!f.isFile()) continue;
             if (!/\.(png|jpg|jpeg|webp|avif)$/i.test(f.name)) continue;
@@ -4494,7 +4853,7 @@ app.get('/api/sales/vehicles', async (req, res) => {
         let t = to || new Date().toISOString().slice(0, 10);
         let p = await getPool(); if (!p) return res.json({ error: 'No database' });
         let q = quote;
-        let salesTypes = "'Sales','Sales Gear'";
+        let salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
         let [rows] = await p.query(
             "SELECT i.item, s.parent AS model_group, " +
             "COALESCE(SUM(CASE WHEN v.voucher_type IN (" + salesTypes + ") THEN ABS(i.quantity) ELSE 0 END),0) AS sales_qty, " +
@@ -4528,7 +4887,7 @@ app.get('/api/sales/vehicle-trend', async (req, res) => {
         let pf = from || '2025-07-01';
         let t = to || new Date().toISOString().slice(0, 10);
         let p = await getPool(); if (!p) return res.json({ labels: [], amounts: [], qtys: [] });
-        let salesTypes = "'Sales','Sales Gear'";
+        let salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
         let [rows] = await p.query(
             "SELECT DATE_FORMAT(v.date, '%Y-%m') month, " +
             "COALESCE(SUM(ABS(i.quantity)),0) qty, COALESCE(SUM(ABS(i.amount)),0) amt " +
@@ -4543,6 +4902,107 @@ app.get('/api/sales/vehicle-trend', async (req, res) => {
     } catch (err) { console.error('Vehicle trend error:', err.stack); res.status(500).json({ error: err.message }); }
 });
 
+// ── Vehicle Model Monthly Trend ──────────────────────────────
+app.get('/api/sales/vehicle-model-trend', async (req, res) => {
+    try {
+        let { from, to } = req.query;
+        let pf = from || '2025-07-01';
+        let t = to || new Date().toISOString().slice(0, 10);
+        let p = await getPool(); if (!p) return res.json({ labels: [], months: [], series: [], total_qty: 0 });
+        let salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
+        let returnTypes = "SELECT name FROM mst_vouchertype WHERE parent='Credit Note' OR name='Credit Note'";
+        let [rows] = await p.query(
+            "SELECT strftime('%Y-%m', v.date) month, s.parent model, " +
+            "ROUND(SUM(CASE WHEN v.voucher_type IN (" + salesTypes + ") THEN ABS(i.quantity) " +
+            "WHEN v.voucher_type IN (" + returnTypes + ") THEN -ABS(i.quantity) ELSE 0 END),2) qty " +
+            "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
+            "JOIN mst_stock_item s ON s.name=i.item " +
+            "WHERE v.date>=? AND v.date<=? AND v.voucher_type IN (" + salesTypes + "," + returnTypes + ") " +
+            "AND (s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Vehicles') OR s.parent='Vehicles') " +
+            "GROUP BY strftime('%Y-%m', v.date), s.parent ORDER BY month, model", [pf, t]);
+
+        let months = [];
+        let cursor = new Date(pf + 'T00:00:00');
+        let end = new Date(t + 'T00:00:00');
+        cursor.setDate(1);
+        while (cursor <= end) {
+            months.push(cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0'));
+            cursor.setMonth(cursor.getMonth() + 1);
+        }
+        let byModel = new Map();
+        for (let row of rows) {
+            let name = row.model || 'Other vehicles';
+            if (!byModel.has(name)) byModel.set(name, new Map());
+            byModel.get(name).set(row.month, +row.qty || 0);
+        }
+        let leaders = [...byModel.entries()].map(([name, values]) => ({
+            name,
+            values,
+            total: [...values.values()].reduce((sum, value) => sum + value, 0)
+        })).filter(model => model.total > 0).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)).slice(0, 3);
+        let labels = months.map(month => {
+            let [year, mon] = month.split('-');
+            return new Date(+year, +mon - 1, 1).toLocaleString('en-IN', { month: 'short', year: '2-digit' });
+        });
+        let totalQty = leaders.reduce((sum, model) => sum + model.total, 0);
+        res.json({
+            labels,
+            months,
+            total_qty: Math.round(totalQty * 100) / 100,
+            series: leaders.map(model => ({
+                name: model.name,
+                total_qty: Math.round(model.total * 100) / 100,
+                values: months.map(month => Math.round((model.values.get(month) || 0) * 100) / 100)
+            }))
+        });
+    } catch (err) { console.error('Vehicle model trend error:', err.stack); res.status(500).json({ error: err.message }); }
+});
+
+app.get('/api/sales/vehicle-transactions', async (req, res) => {
+    try {
+        let { name, from, to } = req.query;
+        if (!name || String(name).length > 200) return res.status(400).json({ error: 'Valid vehicle name required' });
+        let pf = from || '2025-07-01';
+        let t = to || new Date().toISOString().slice(0, 10);
+        let p = await getPool(); if (!p) return res.json({ transactions: [] });
+        let salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
+        let [rows] = await p.query(
+            "SELECT v.date, v.voucher_type, v.voucher_number, v.party_name, i.quantity, i.amount " +
+            "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
+            "WHERE i.item=? AND v.voucher_type IN (" + salesTypes + ") AND v.date>=? AND v.date<=? " +
+            "ORDER BY v.date DESC, v.guid DESC LIMIT 100", [name, pf, t]);
+        res.json({ transactions: rows, limit: 100 });
+    } catch (err) { console.error('Vehicle transactions error:', err.stack); res.status(500).json({ error: err.message }); }
+});
+
+app.get(['/api/reporting-periods', '/api/sales/periods'], async (req, res) => {
+    try {
+        const pool = await getPool();
+        if (!pool) return res.status(503).json({error:'The reporting database is unavailable.'});
+        const [rows] = await pool.query("SELECT name, value FROM config WHERE name IN ('Period From', 'Period To')");
+        const settings = Object.fromEntries(rows.map(row => [row.name, row.value]));
+        const asDate = value => value instanceof Date ? value.toISOString().slice(0, 10) : String(value ?? '').slice(0, 10);
+        let from = asDate(settings['Period From']);
+        let to = asDate(settings['Period To']);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) {
+            const [[range]] = await pool.query('SELECT MIN(date) AS first_date, MAX(date) AS last_date FROM trn_voucher');
+            from = asDate(range?.first_date);
+            to = asDate(range?.last_date);
+        }
+        if (!from || !to) return res.json({from:null,to:null,latestSalesMonth:null,latestVoucherMonth:null});
+        const end = exclusiveEndDate(to);
+        const [[voucher]] = await pool.query('SELECT MAX(date) AS latest_date FROM trn_voucher WHERE date >= ? AND date < ?', [from, end]);
+        const [[latest]] = await pool.query(`SELECT v.date FROM trn_voucher v
+            WHERE v.date >= ? AND v.date < ? AND (
+                v.voucher_type IN ('Sales', 'Credit Note') OR v.voucher_type IN (
+                    SELECT name FROM mst_vouchertype WHERE parent IN ('Sales', 'Credit Note')
+                )
+            ) ORDER BY v.date DESC LIMIT 1`, [from, end]);
+        res.json({from,to,latestSalesMonth:asDate(latest?.date).slice(0, 7) || null,
+            latestVoucherMonth:asDate(voucher?.latest_date).slice(0, 7) || null});
+    } catch (error) { res.status(500).json({error:error.message}); }
+});
+
 // ── Overall Sales Totals ────────────────────────────────────
 app.get('/api/sales/overall', async (req, res) => {
     try {
@@ -4551,7 +5011,7 @@ app.get('/api/sales/overall', async (req, res) => {
         let t = to || new Date().toISOString().slice(0, 10);
         let p = await getPool(); if (!p) return res.json({ error: 'No database' });
         let [vrows] = await p.query(
-            "SELECT COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales','Sales Gear') THEN ABS(i.amount) WHEN v.voucher_type='Credit Note' THEN -ABS(i.amount) ELSE 0 END),0) val " +
+            "SELECT COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') THEN ABS(i.amount) WHEN v.voucher_type='Credit Note' THEN -ABS(i.amount) ELSE 0 END),0) val " +
             "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
             "JOIN mst_stock_item s ON s.name=i.item " +
             "WHERE v.date>=? AND v.date<=? " +
@@ -4559,7 +5019,7 @@ app.get('/api/sales/overall', async (req, res) => {
         let vehiclesTotal = Math.round((+vrows[0]?.val || 0) * 100) / 100;
 
         let [arows] = await p.query(
-            "SELECT COALESCE(SUM(CASE WHEN v.voucher_type IN ('Sales','Sales Gear') THEN ABS(i.amount) WHEN v.voucher_type='Credit Note' THEN -ABS(i.amount) ELSE 0 END),0) val " +
+            "SELECT COALESCE(SUM(CASE WHEN v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') THEN ABS(i.amount) WHEN v.voucher_type='Credit Note' THEN -ABS(i.amount) ELSE 0 END),0) val " +
             "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
             "JOIN mst_stock_item s ON s.name=i.item " +
             "WHERE v.date>=? AND v.date<=? " +
@@ -4572,14 +5032,15 @@ app.get('/api/sales/overall', async (req, res) => {
             "LEFT JOIN mst_ledger l ON a.ledger=l.name " +
             "WHERE v.date>=? AND v.date<=? " +
             "AND l.parent='Spares Sales' AND a.amount>0 " +
-            "AND v.voucher_type LIKE 'Sales%'", [pf, t]);
+            "AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales')", [pf, t]);
         let sparesTotal = Math.round((+srows[0]?.val || 0) * 100) / 100;
 
         let [wrows] = await p.query(
             "SELECT COALESCE(SUM(ABS(i.amount)),0) val " +
             "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
             "WHERE v.date>=? AND v.date<=? " +
-            "AND v.voucher_type='Sales Gear'", [pf, t]);
+            "AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') " +
+            "AND EXISTS (SELECT 1 FROM trn_accounting a WHERE a.guid=v.guid AND a.ledger='Welcome Kit Sales')", [pf, t]);
         let welcomeKitTotal = Math.round((+wrows[0]?.val || 0) * 100) / 100;
 
         res.json({ vehicles_total: vehiclesTotal, accessories_total: accessoriesTotal, spares_total: sparesTotal, welcome_kit_total: welcomeKitTotal });
@@ -4593,7 +5054,7 @@ app.get('/api/sales/analytics', async (req, res) => {
         let pf = from || '2025-07-01';
         let t = to || new Date().toISOString().slice(0, 10);
         let p = await getPool(); if (!p) return res.json({ customer: null, executive: null, branch: null, state: null });
-        let salesTypes = "'Sales','Sales Gear','Sales Service','Sales EW & RSA','Sales Services Charges'";
+        let salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
 
         // Top Customer
         let [custRows] = await p.query(
@@ -4654,7 +5115,7 @@ app.get('/api/sales/overall-trend', async (req, res) => {
 
         // Generate month labels
         let months = [], labels = [];
-        let cur = new Date(pf + 'T00:00:00');
+        let cur = new Date(pf.slice(0, 7) + '-01T00:00:00');
         let end = new Date(t + 'T00:00:00');
         let mons = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
         while (cur <= end) {
@@ -4671,7 +5132,7 @@ app.get('/api/sales/overall-trend', async (req, res) => {
             "COALESCE(SUM(ABS(i.amount)),0) amt " +
             "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
             "JOIN mst_stock_item s ON s.name=i.item " +
-            "WHERE v.voucher_type IN ('Sales','Sales Gear') " +
+            "WHERE v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') " +
             "AND (s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Vehicles') OR s.parent='Vehicles') " +
             "AND v.date>=? AND v.date<=? " +
             "GROUP BY DATE_FORMAT(v.date, '%Y-%m') ORDER BY month", [pf, t]);
@@ -4682,7 +5143,7 @@ app.get('/api/sales/overall-trend', async (req, res) => {
             "COALESCE(SUM(ABS(i.amount)),0) amt " +
             "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
             "JOIN mst_stock_item s ON s.name=i.item " +
-            "WHERE v.voucher_type IN ('Sales','Sales Gear') " +
+            "WHERE v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') " +
             "AND (s.parent IN (SELECT name FROM mst_stock_group WHERE parent='Accessories') OR s.parent='Accessories') " +
             "AND v.date>=? AND v.date<=? " +
             "GROUP BY DATE_FORMAT(v.date, '%Y-%m') ORDER BY month", [pf, t]);
@@ -4694,24 +5155,25 @@ app.get('/api/sales/overall-trend', async (req, res) => {
             "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid " +
             "LEFT JOIN mst_ledger l ON a.ledger=l.name " +
             "WHERE l.parent='Spares Sales' AND a.amount>0 " +
-            "AND v.voucher_type LIKE 'Sales%' " +
+            "AND v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') " +
             "AND v.date>=? AND v.date<=? " +
             "GROUP BY DATE_FORMAT(v.date, '%Y-%m') ORDER BY month", [pf, t]);
 
-        // Welcome Kit monthly (Sales Gear vouchers)
+        // Welcome Kit monthly across all Sales voucher types.
         let [wrows] = await p.query(
             "SELECT DATE_FORMAT(v.date, '%Y-%m') month, " +
             "COALESCE(SUM(ABS(i.amount)),0) amt " +
             "FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
-            "WHERE v.voucher_type='Sales Gear' " +
+            "WHERE v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') " +
+            "AND EXISTS (SELECT 1 FROM trn_accounting a WHERE a.guid=v.guid AND a.ledger='Welcome Kit Sales') " +
             "AND v.date>=? AND v.date<=? " +
             "GROUP BY DATE_FORMAT(v.date, '%Y-%m') ORDER BY month", [pf, t]);
 
         // Purchases + Sales monthly for profit ratio
         let [prrows] = await p.query(
             "SELECT DATE_FORMAT(v.date, '%Y-%m') month, " +
-            "ROUND(COALESCE(SUM(CASE WHEN (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN a.amount ELSE 0 END),0),2) sales, " +
-            "ROUND(COALESCE(SUM(CASE WHEN l.parent='Purchase Accounts' AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END),0),2) purchases " +
+            "ROUND(COALESCE(SUM(CASE WHEN (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN a.amount ELSE 0 END),0),2) sales, " +
+            "ROUND(COALESCE(SUM(CASE WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') AND a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' THEN -a.amount ELSE 0 END),0),2) purchases " +
             "FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid " +
             "LEFT JOIN mst_ledger l ON a.ledger=l.name " +
             "WHERE v.date>=? AND v.date<=? " +
@@ -4723,7 +5185,7 @@ app.get('/api/sales/overall-trend', async (req, res) => {
         let wMap = {}; wrows.forEach(r => { wMap[r.month] = +r.amt; });
         let prMap = {}; prrows.forEach(r => { prMap[r.month] = { s: +r.sales, p: +r.purchases }; });
 
-        let vehicles = [], accessories = [], spares = [], welcome_kit = [], profit = [];
+        let vehicles = [], accessories = [], spares = [], welcome_kit = [], profit = [], profit_available = [];
         for (let m of months) {
             vehicles.push(Math.round((vMap[m] || 0) * 100) / 100);
             accessories.push(Math.round((aMap[m] || 0) * 100) / 100);
@@ -4731,10 +5193,11 @@ app.get('/api/sales/overall-trend', async (req, res) => {
             welcome_kit.push(Math.round((wMap[m] || 0) * 100) / 100);
             let sd = prMap[m] || { s: 0, p: 0 };
             let gp = sd.s - sd.p;
+            profit_available.push(sd.s > 0);
             profit.push(sd.s > 0 ? Math.round((gp / sd.s) * 10000) / 100 : 0);
         }
 
-        res.json({ labels, vehicles, accessories, spares, welcome_kit, profit });
+        res.json({ labels, vehicles, accessories, spares, welcome_kit, profit, profit_available });
     } catch (err) { console.error('Overall trend error:', err.stack); res.status(500).json({ error: err.message }); }
 });
 
@@ -4747,11 +5210,11 @@ app.get('/api/sales/yoy-mom', async (req, res) => {
         if (from && to) dateClause = " AND v.date >= " + quote(from) + " AND v.date <= " + quote(to);
 
         let [rows] = await p.query(`
-            SELECT YEAR(v.date) yr, MONTH(v.date) mo,
+            SELECT CAST(strftime('%Y', v.date) AS INTEGER) yr, CAST(strftime('%m', v.date) AS INTEGER) mo,
                    ROUND(SUM(CASE WHEN a.ledger = 'Motorcycle Sales' THEN a.amount ELSE 0 END),2) vehicles
             FROM trn_voucher v
             JOIN trn_accounting a ON a.guid=v.guid
-            WHERE v.voucher_type IN ('Sales','Sales Gear','Credit Note') ${dateClause}
+            WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') OR v.voucher_type='Credit Note') ${dateClause}
             GROUP BY yr, mo ORDER BY yr, mo
         `);
 
@@ -4943,27 +5406,38 @@ function autoMatchVehicles(vehicleNames, catalogue) {
     return { mappings, unmatched };
 }
 
-function loadMappings() {
+async function loadMappings() {
+    if (globalThis.__TALLY_WORKER_ENV) {
+        const db = globalThis.__TALLY_WORKER_ENV.TALLY_DB;
+        await db.prepare('CREATE TABLE IF NOT EXISTS "legacy_automotive__app_settings" (key TEXT PRIMARY KEY, value TEXT NOT NULL)').run();
+        const row = await db.prepare('SELECT value FROM "legacy_automotive__app_settings" WHERE key = ?').bind('vehicle_mappings').first();
+        return row ? JSON.parse(row.value) : structuredClone(globalThis.__TALLY_DEFAULT_MAPPINGS || { mappings: {}, unmatched: [] });
+    }
     if (fs.existsSync(mappingFile)) {
         return JSON.parse(fs.readFileSync(mappingFile, 'utf8'));
     }
     return { mappings: {}, unmatched: [] };
 }
 
-function saveMappings(data) {
+async function saveMappings(data) {
+    if (globalThis.__TALLY_WORKER_ENV) {
+        await globalThis.__TALLY_WORKER_ENV.TALLY_DB.prepare('INSERT INTO "legacy_automotive__app_settings" (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+            .bind('vehicle_mappings', JSON.stringify(data)).run();
+        return;
+    }
     fs.writeFileSync(mappingFile, JSON.stringify(data, null, 2), 'utf8');
 }
 
 app.get('/api/sales/vehicle-mappings', async (req, res) => {
     try {
-        let data = loadMappings();
+        let data = await loadMappings();
 
         // If first run or force, auto-match
         if (!data._auto_matched) {
             let catalogue = scanCatalogue();
             let p = await getPool(); if (!p) return res.json({ mappings: {}, unmatched: [] });
             let q = quote;
-            let salesTypes = "'Sales','Sales Gear'";
+            let salesTypes = "SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales'";
             let [rows] = await p.query(
                 "SELECT DISTINCT i.item FROM trn_inventory i JOIN trn_voucher v ON v.guid=i.guid " +
                 "JOIN mst_stock_item s ON s.name=i.item " +
@@ -4975,7 +5449,7 @@ app.get('/api/sales/vehicle-mappings', async (req, res) => {
 
             // Merge auto matches with any existing manual matches
             data = { mappings: result.mappings, unmatched: result.unmatched, _auto_matched: true };
-            saveMappings(data);
+            await saveMappings(data);
         }
 
         res.json({ mappings: data.mappings, unmatched: data.unmatched });
@@ -4987,7 +5461,7 @@ app.post('/api/sales/update-mapping', async (req, res) => {
         let { name, model, variant } = req.body;
         if (!name) return res.status(400).json({ error: 'Vehicle name required' });
 
-        let data = loadMappings();
+        let data = await loadMappings();
 
         // Find the image info from catalogue
         let catalogue = scanCatalogue();
@@ -5003,7 +5477,7 @@ app.post('/api/sales/update-mapping', async (req, res) => {
 
         data.mappings[name] = { model, variant, images, match_type: 'manual' };
         data.unmatched = data.unmatched.filter(u => u.name !== name);
-        saveMappings(data);
+        await saveMappings(data);
 
         res.json({ success: true, mappings: data.mappings, unmatched: data.unmatched });
     } catch (err) { console.error('Update mapping error:', err.stack); res.status(500).json({ error: err.message }); }
@@ -5154,15 +5628,25 @@ app.get('/api/insights/:page', async (req, res) => {
     } catch (e) { res.json({ insights: [], error: e.message }); }
 });
 
-app.get('/api/budget/data', async (req, res) => {
-    try {
-        let fy = req.query.financial_year || '2025-2026';
-        let { start: fyStart, end: fyEnd } = getFYStartEnd(fy);
-        let p = await getPool(); if (!p) return res.json({ groups: [], kpis: {} });
+const budgetMonthLabels = ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
+function budgetDateScope(params) {
+    const fy = params.financial_year || '2025-2026';
+    const {start,end} = getFYStartEnd(fy);
+    const date = /^\d{4}-\d{2}-\d{2}$/;
+    const from = date.test(params.from || '') && params.from >= start && params.from <= end ? params.from : start;
+    const to = date.test(params.to || '') && params.to >= from && params.to <= end ? params.to : end;
+    const index = value => (Number(value.slice(5,7)) + 8) % 12;
+    return {fy,from,to,first:index(from),last:index(to),filtered:from !== start || to !== end};
+}
+
+async function getBudgetReport(params) {
+        const {fy,from:fyStart,to:fyEnd,first,last,filtered} = budgetDateScope(params);
+        const endExclusive = exclusiveEndDate(fyEnd);
+        let p = await getPool(); if (!p) return { groups: [], kpis: {} };
         let q = quote;
         let exclude = "a.ledger NOT LIKE '%CGST%' AND a.ledger NOT LIKE '%SGST%' AND a.ledger NOT LIKE '%IGST%' ";
 
-        let [masters] = await p.query("SELECT b.*, COALESCE((SELECT SUM(bm.budget_amount) FROM budget_monthly bm WHERE bm.budget_id = b.id), 0) as monthly_total FROM budget_master b WHERE b.financial_year = ? ORDER BY b.group_name, b.ledger_name", [fy]);
+        let [masters] = await p.query("SELECT b.*, COALESCE((SELECT SUM(bm.budget_amount) FROM budget_monthly bm WHERE bm.budget_id = b.id AND bm.month BETWEEN ? AND ?), 0) as monthly_total FROM budget_master b WHERE b.financial_year = ? ORDER BY b.group_name, b.ledger_name", [first + 1,last + 1,fy]);
 
         // Get actuals for current FY
         let actualsMap = {};
@@ -5172,7 +5656,7 @@ app.get('/api/budget/data', async (req, res) => {
             let sql = "SELECT a.ledger as ledger_name, " + amtField + " as actual FROM trn_accounting a " +
                 "JOIN trn_voucher v ON v.guid = a.guid " +
                 "LEFT JOIN mst_ledger l ON a.ledger = l.name " +
-                "WHERE l.parent = " + q(groupName) + " AND " + exclude + " AND v.date >= " + q(fyStart) + " AND v.date <= " + q(fyEnd) + " " +
+                "WHERE l.parent = " + q(groupName) + " AND " + exclude + " AND v.date >= " + q(fyStart) + " AND v.date < " + q(endExclusive) + " " +
                 "GROUP BY a.ledger";
             try {
                 let r = await query(sql);
@@ -5189,7 +5673,7 @@ app.get('/api/budget/data', async (req, res) => {
             let actual = actualsMap[m.ledger_name] || 0;
             let budget = +m.annual_budget || 0;
             let monthlyTotal = +m.monthly_total || 0;
-            let effectiveBudget = Math.max(budget, monthlyTotal);
+            let effectiveBudget = filtered ? monthlyTotal : Math.max(budget, monthlyTotal);
             let variance = effectiveBudget - actual;
             let variancePct = effectiveBudget > 0 ? Math.round((variance / effectiveBudget) * 10000) / 100 : 0;
             let utilization = effectiveBudget > 0 ? Math.round((actual / effectiveBudget) * 10000) / 100 : 0;
@@ -5197,6 +5681,7 @@ app.get('/api/budget/data', async (req, res) => {
                 id: m.id,
                 ledger_name: m.ledger_name,
                 budget: effectiveBudget,
+                annual_budget: budget,
                 actual: Math.round(actual * 100) / 100,
                 variance: Math.round(variance * 100) / 100,
                 variance_pct: variancePct,
@@ -5226,7 +5711,7 @@ app.get('/api/budget/data', async (req, res) => {
                 "MONTH(v.date) as m, " +
                 "SUM(CASE WHEN l.parent IN ('Direct Expenses','Indirect Expenses') THEN -a.amount WHEN a.amount > 0 THEN a.amount ELSE 0 END) as val " +
                 "FROM trn_accounting a JOIN trn_voucher v ON v.guid = a.guid LEFT JOIN mst_ledger l ON a.ledger = l.name " +
-                "WHERE l.parent IN (" + groupList + ") AND " + exclude + " AND v.date >= " + q(fyStart) + " AND v.date <= " + q(fyEnd) + " " +
+                "WHERE l.parent IN (" + groupList + ") AND " + exclude + " AND v.date >= " + q(fyStart) + " AND v.date < " + q(endExclusive) + " " +
                 "GROUP BY MONTH(v.date)";
             let monthlyR = await query(monthlySql);
             for (let row of monthlyR.data) {
@@ -5261,7 +5746,7 @@ app.get('/api/budget/data', async (req, res) => {
             return g;
         });
 
-        res.json({
+        return {
             groups: groupsArr,
             kpis: {
                 total_budget: Math.round(grandTotalBudget * 100) / 100,
@@ -5272,11 +5757,15 @@ app.get('/api/budget/data', async (req, res) => {
                 remaining_budget: remainingBudget,
                 projected_year_end: projectedYearEnd
             },
-            monthly: { labels: ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'], budget: monthlyBudget, actual: monthlyActual },
+            monthly: { labels:budgetMonthLabels.slice(first,last+1), budget:monthlyBudget.slice(first,last+1), actual:monthlyActual.slice(first,last+1) },
             insights: insights.slice(0, 10),
             financial_year: fy
-        });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+        };
+}
+
+app.get('/api/budget/data', async (req, res) => {
+    try { res.json(await getBudgetReport(req.query)); }
+    catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.post('/api/budget/save', async (req, res) => {
@@ -5385,7 +5874,7 @@ app.post('/api/budget/import', async (req, res) => {
 
 app.get('/api/budget/export/excel', async (req, res) => {
     try {
-        let fy = req.query.financial_year || '2025-2026';
+        const {fy,from,to,first,last,filtered} = budgetDateScope(req.query);
         let p = await getPool(); if (!p) return res.status(500).json({ error: 'No database' });
         let [masters] = await p.query("SELECT b.*, (SELECT SUM(bm.budget_amount) FROM budget_monthly bm WHERE bm.budget_id = b.id) as monthly_total FROM budget_master b WHERE b.financial_year = ? ORDER BY b.group_name, b.ledger_name", [fy]);
         let [monthly] = await p.query("SELECT bm.*, b.group_name, b.ledger_name FROM budget_monthly bm JOIN budget_master b ON b.id = bm.budget_id WHERE b.financial_year = ? ORDER BY b.group_name, b.ledger_name, bm.month", [fy]);
@@ -5395,12 +5884,13 @@ app.get('/api/budget/export/excel', async (req, res) => {
             if (!monthlyMap[key]) monthlyMap[key] = {};
             monthlyMap[key][row.month] = +row.budget_amount || 0;
         }
-        let monthLabels = ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
-        let csvRows = [['Legacy Automotive'], ['Period: ' + fy], [], ['Financial Year', 'Group', 'Ledger', ...monthLabels, 'Annual Budget']];
+        const company = globalThis.__TALLY_WORKER_ENV?.REPORT_COMPANY_NAME || localCompany?.plan.name || 'Legacy Automotive';
+        let csvRows = [[company], ['Period: ' + (filtered ? from + ' to ' + to : fy)], [],
+            ['Financial Year', 'Group', 'Ledger', ...budgetMonthLabels.slice(first,last+1), filtered ? 'Period Budget' : 'Annual Budget']];
         for (let m of masters) {
             let row = [fy, m.group_name, m.ledger_name];
             let total = 0;
-            for (let i = 0; i < 12; i++) {
+            for (let i = first; i <= last; i++) {
                 let amt = (monthlyMap[m.ledger_name] || {})[i + 1] || 0;
                 row.push(amt);
                 total += amt;
@@ -5417,10 +5907,10 @@ app.get('/api/budget/export/excel', async (req, res) => {
 
 app.get('/api/budget/export/pdf', async (req, res) => {
     try {
-        let fy = req.query.financial_year || '2025-2026';
-        let { data } = await (await fetch('http://localhost:3001/api/budget/data?financial_year=' + encodeURIComponent(fy))).json();
+        const {fy,from,to,filtered} = budgetDateScope(req.query);
+        const data = await getBudgetReport(req.query);
         let html = '<html><head><meta charset="utf-8"><style>body{font-family:sans-serif;padding:40px}h1{font-size:24px;color:#1e293b}h2{font-size:18px;color:#334155;margin-top:24px}table{width:100%;border-collapse:collapse;margin-top:12px}th{background:#f1f5f9;padding:8px 12px;text-align:left;font-size:12px;text-transform:uppercase;border-bottom:2px solid #e2e8f0}td{padding:8px 12px;border-bottom:1px solid #e2e8f0;font-size:13px}.r{text-align:right}.green{color:#16a34a}.red{color:#dc2626}.yellow{color:#d97706}.kpi-grid{display:flex;gap:16px;margin-bottom:24px}.kpi-card{border:1px solid #e2e8f0;border-radius:8px;padding:16px;flex:1}.kpi-label{font-size:11px;color:#64748b;text-transform:uppercase}.kpi-value{font-size:22px;font-weight:700;margin-top:4px}</style></head><body>';
-        html += '<h1>Budget vs Actual - ' + fy + '</h1>';
+        html += '<h1>Budget vs Actual - ' + (filtered ? from + ' to ' + to : fy) + '</h1>';
         let k = data.kpis || {};
         html += '<div class="kpi-grid">';
         html += '<div class="kpi-card"><div class="kpi-label">Total Budget</div><div class="kpi-value">₹' + (k.total_budget || 0).toLocaleString('en-IN') + '</div></div>';
@@ -5543,10 +6033,108 @@ app.post('/api/workshop/upload', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+async function ensureWorkshopCommissionIncomeTable() {
+    await query(`CREATE TABLE IF NOT EXISTS workshop_commission_income (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        claim_date DATE NOT NULL,
+        line_amount DECIMAL(17,2) NOT NULL,
+        claim_number VARCHAR(100),
+        provisional_claim_number VARCHAR(100),
+        workflow_status VARCHAR(100),
+        material_code VARCHAR(100),
+        item_description VARCHAR(255),
+        raw_row TEXT,
+        uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
+}
+
+function workshopCommissionDate(value) {
+    const text = String(value ?? '').trim();
+    const dmy = text.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+    if (dmy) {
+        const date = new Date(Date.UTC(+dmy[3], +dmy[2] - 1, +dmy[1]));
+        if (date.getUTCFullYear() === +dmy[3] && date.getUTCMonth() === +dmy[2] - 1 && date.getUTCDate() === +dmy[1])
+            return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    }
+    // Excel often supplies a native date cell using its display pattern (for
+    // example 4/1/26) even when the source sheet is intended as dd-mm-yyyy.
+    // Treat slash-form dates as Excel month/day/year and normalize to ISO.
+    const excel = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+    if (excel) {
+        const year = excel[3].length === 2 ? 2000 + +excel[3] : +excel[3];
+        const date = new Date(Date.UTC(year, +excel[1] - 1, +excel[2]));
+        if (date.getUTCFullYear() === year && date.getUTCMonth() === +excel[1] - 1 && date.getUTCDate() === +excel[2])
+            return `${year}-${excel[1].padStart(2, '0')}-${excel[2].padStart(2, '0')}`;
+    }
+    const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (iso) {
+        const date = new Date(Date.UTC(+iso[1], +iso[2] - 1, +iso[3]));
+        if (date.getUTCFullYear() === +iso[1] && date.getUTCMonth() === +iso[2] - 1 && date.getUTCDate() === +iso[3]) return text;
+    }
+    return null;
+}
+
+function workshopCommissionAmount(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    const text = String(value ?? '').trim().replace(/[₹,\s]/g, '');
+    if (!text) return null;
+    const normalized = /^\(.*\)$/.test(text) ? '-' + text.slice(1, -1) : text;
+    const amount = Number(normalized);
+    return Number.isFinite(amount) ? amount : null;
+}
+
+// Commission claims are a separate source from Tally. The client sends the
+// selected fields after validating the original dd-mm-yyyy Claim date format.
+app.post('/api/workshop/commission-income/upload', async (req, res) => {
+    try {
+        const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+        if (!rows.length) return res.status(400).json({ error: 'No commission claim rows to upload.' });
+        const prepared = rows.map((row, index) => ({
+            claim_date: workshopCommissionDate(row.claim_date),
+            line_amount: workshopCommissionAmount(row.line_amount),
+            claim_number: String(row.claim_number || '').trim(),
+            provisional_claim_number: String(row.provisional_claim_number || '').trim(),
+            workflow_status: String(row.workflow_status || '').trim(),
+            material_code: String(row.material_code || '').trim(),
+            item_description: String(row.item_description || '').trim(),
+            raw_row: row.raw_row ? JSON.stringify(row.raw_row) : null,
+            index: index + 2,
+        }));
+        const invalid = prepared.filter(row => !row.claim_date || row.line_amount == null);
+        if (invalid.length) return res.status(400).json({ error: `${invalid.length} row(s) need a valid Claim date (dd-mm-yyyy) and Line amount. No data was replaced.`, invalidRows: invalid.slice(0, 20).map(row => row.index) });
+        await ensureWorkshopCommissionIncomeTable();
+        await query('DELETE FROM workshop_commission_income');
+        let count = 0;
+        for (const row of prepared) {
+            const result = await query(`INSERT INTO workshop_commission_income (claim_date,line_amount,claim_number,provisional_claim_number,workflow_status,material_code,item_description,raw_row) VALUES (?,?,?,?,?,?,?,?)`, [
+                row.claim_date, row.line_amount, row.claim_number, row.provisional_claim_number, row.workflow_status, row.material_code, row.item_description, row.raw_row,
+            ]);
+            if (result.error) throw new Error(result.error);
+            count++;
+        }
+        res.json({ success: true, count, months: [...new Set(prepared.map(row => row.claim_date.slice(0, 7)))].sort() });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/workshop/commission-income/uploaded', async (req, res) => {
+    try {
+        const result = await query(`SELECT COUNT(*) count, ROUND(COALESCE(SUM(line_amount),0),2) total, MIN(claim_date) first_date, MAX(claim_date) last_date FROM workshop_commission_income`);
+        const row = result.data?.[0] || {};
+        res.json({ count: +row.count || 0, total: +row.total || 0, first_date: row.first_date || null, last_date: row.last_date || null });
+    } catch (_) { res.json({ count: 0, total: 0, first_date: null, last_date: null }); }
+});
+
+app.delete('/api/workshop/commission-income/uploaded', async (req, res) => {
+    try {
+        await query('DROP TABLE IF EXISTS workshop_commission_income');
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 function wsDateFilter(query, from, to, months, dateCol) {
     if (months) {
         let mList = months.split(',').map(m => quote(m.trim())).join(',');
-        return query + ` AND DATE_FORMAT(${dateCol},'%Y-%m') IN (${mList})`;
+        return query + ` AND strftime('%Y-%m',${dateCol}) IN (${mList})`;
     } else if (from && to) {
         return query + ` AND ${dateCol} >= ${quote(from)} AND ${dateCol} <= ${quote(to)}`;
     }
@@ -5585,7 +6173,7 @@ app.get('/api/workshop/sales-trend', async (req, res) => {
     try {
         let { from, to, months } = req.query;
         let dw = wsDateFilter('', from, to, months, 'invoice_date');
-        let r = await query(`SELECT DATE_FORMAT(invoice_date, '%Y-%m') month, SUM(taxable_value) revenue, COUNT(DISTINCT invoice_number) invoices FROM workshop_data WHERE 1=1` + dw + ` GROUP BY month ORDER BY month`);
+        let r = await query(`SELECT strftime('%Y-%m', invoice_date) month, SUM(taxable_value) revenue, COUNT(DISTINCT invoice_number) invoices FROM workshop_data WHERE 1=1` + dw + ` GROUP BY month ORDER BY month`);
         res.json({ data: r.data });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -5633,29 +6221,35 @@ app.get('/api/workshop/jobs-per-day', async (req, res) => {
 app.get('/api/workshop/monthly-summary', async (req, res) => {
     try {
         let { from, to, months } = req.query;
-        let dw = '', dd = '', sd = '';
-        if (months) {
-            let mList = months.split(',').map(m => quote(m.trim())).join(',');
-            dw = ` AND DATE_FORMAT(invoice_date,'%Y-%m') IN (${mList})`;
-            dd = ` AND DATE_FORMAT(v.date,'%Y-%m') IN (${mList})`;
-            sd = ` AND DATE_FORMAT(month_date,'%Y-%m') IN (${mList})`;
-        } else if (from && to) {
-            dw = ` AND invoice_date >= ${quote(from)} AND invoice_date <= ${quote(to)}`;
-            dd = ` AND v.date >= ${quote(from)} AND v.date <= ${quote(to)}`;
-            sd = ` AND month_date >= ${quote(from)} AND month_date <= ${quote(to)}`;
-        }
-        let [salesR, purchaseR, salaryR, rentR, wkExpR, elecR, commR, stockR] = await Promise.all([
-            query(`SELECT DATE_FORMAT(invoice_date,'%Y-%m') month, ROUND(SUM(taxable_value),2) val FROM workshop_data WHERE 1=1${dw} GROUP BY month`),
-            query(`SELECT DATE_FORMAT(v.date,'%Y-%m') month, ROUND(SUM(CASE WHEN l.parent='Purchase Accounts' AND l.name='Spare Parts Purchases' THEN -a.amount ELSE 0 END),2) spare1, ROUND(SUM(CASE WHEN l.parent='Purchase Accounts' AND l.name='Spare Parts Purchases 5%' THEN -a.amount ELSE 0 END),2) spare5 FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE 1=1${dd} GROUP BY month`),
-            query(`SELECT DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.name='Workshop Salary Expense'${dd} GROUP BY month`),
-            query(`SELECT DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Workshop Rent' AND l.name NOT LIKE '%CGST%' AND l.name NOT LIKE '%SGST%' AND l.name NOT LIKE '%IGST%'${dd} GROUP BY month`),
-            query(`SELECT DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Workshop Expense' AND l.name NOT LIKE '%CGST%' AND l.name NOT LIKE '%SGST%' AND l.name NOT LIKE '%IGST%'${dd} GROUP BY month`),
-            query(`SELECT DATE_FORMAT(v.date,'%Y-%m') month, ROUND(-SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.name='Workshop Electricity Expenses' AND l.name NOT LIKE '%CGST%' AND l.name NOT LIKE '%SGST%' AND l.name NOT LIKE '%IGST%'${dd} GROUP BY month`),
-            query(`SELECT DATE_FORMAT(v.date,'%Y-%m') month, ROUND(SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.name='Commission Income EW/RSA'${dd} GROUP BY month`),
-            query(`SELECT DATE_FORMAT(month_date,'%Y-%m') month, ROUND(opening_value,2) opening, ROUND(closing_value,2) closing FROM workshop_stock WHERE 1=1${sd} ORDER BY month_date`)
+        const dd = wsDateFilter('', from, to, months, 'v.date');
+        const sd = wsDateFilter('', from, to, months, 'month_date');
+        const cw = wsDateFilter('', from, to, months, 'claim_date');
+        const ledger = "REPLACE(LOWER(TRIM(a.ledger)), ' ', '')";
+        const labour = "('laboursales','laboursales@5%','laboursales5%')";
+        const spares = "('sparessales','sparessales@5%','sparessales5%')";
+        let [salesR, purchaseR, salaryR, rentR, wkExpR, elecR, commTallyR, commUploadR, stockR] = await Promise.all([
+            query(`SELECT strftime('%Y-%m',v.date) month,
+                ROUND(SUM(CASE WHEN ${ledger} IN ${labour} THEN a.amount ELSE 0 END),2) labour_sales,
+                ROUND(SUM(CASE WHEN ${ledger} IN ${spares} THEN a.amount ELSE 0 END),2) spares_sales,
+                ROUND(SUM(CASE WHEN ${ledger} = 'workshopsales' THEN a.amount ELSE 0 END),2) workshop_sales
+                FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid
+                WHERE (${ledger} IN ${labour} OR ${ledger} IN ${spares} OR ${ledger} = 'workshopsales')${dd} GROUP BY month`),
+            // The workshop statement reports the standard Spare Parts Purchases
+            // ledger only.  The separate 5% ledger is excluded by policy.
+            query(`SELECT strftime('%Y-%m',v.date) month, ROUND(SUM(CASE WHEN l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts') AND l.name='Spare Parts Purchases' THEN -a.amount ELSE 0 END),2) spare1 FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE 1=1${dd} GROUP BY month`),
+            query(`SELECT strftime('%Y-%m',v.date) month, ROUND(-SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.name='Workshop Salary Expense'${dd} GROUP BY month`),
+            query(`SELECT strftime('%Y-%m',v.date) month, ROUND(-SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Workshop Rent' AND l.name NOT LIKE '%CGST%' AND l.name NOT LIKE '%SGST%' AND l.name NOT LIKE '%IGST%'${dd} GROUP BY month`),
+            query(`SELECT strftime('%Y-%m',v.date) month, ROUND(-SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.parent='Workshop Expense' AND l.name NOT LIKE '%CGST%' AND l.name NOT LIKE '%SGST%' AND l.name NOT LIKE '%IGST%'${dd} GROUP BY month`),
+            query(`SELECT strftime('%Y-%m',v.date) month, ROUND(-SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE l.name='Workshop Electricity Expenses' AND l.name NOT LIKE '%CGST%' AND l.name NOT LIKE '%SGST%' AND l.name NOT LIKE '%IGST%'${dd} GROUP BY month`),
+            query(`SELECT strftime('%Y-%m',v.date) month, ROUND(SUM(a.amount),2) val FROM trn_voucher v JOIN trn_accounting a ON v.guid=a.guid JOIN mst_ledger l ON a.ledger=l.name WHERE lower(trim(l.name)) IN ('commission income workshop','workshop commission income')${dd} GROUP BY month`),
+            query(`SELECT strftime('%Y-%m',claim_date) month, ROUND(SUM(line_amount),2) val FROM workshop_commission_income WHERE 1=1${cw} GROUP BY month`).catch(error => {
+                if (/no such table|doesn't exist|not found/i.test(error.message || '')) return { data: [] };
+                throw error;
+            }),
+            query(`SELECT strftime('%Y-%m',month_date) month, ROUND(opening_value,2) opening, ROUND(closing_value,2) closing FROM workshop_stock WHERE 1=1${sd} ORDER BY month_date`)
         ]);
         let monthSet = new Set();
-        [salesR, purchaseR, salaryR, rentR, wkExpR, elecR, commR, stockR].forEach(r => (r.data || []).forEach(d => monthSet.add(d.month)));
+        [salesR, purchaseR, salaryR, rentR, wkExpR, elecR, commTallyR, commUploadR, stockR].forEach(r => (r.data || []).forEach(d => monthSet.add(d.month)));
         let data = [...monthSet].sort().map(m => {
             let s = (salesR.data || []).find(r => r.month === m);
             let p = (purchaseR.data || []).find(r => r.month === m);
@@ -5664,10 +6258,25 @@ app.get('/api/workshop/monthly-summary', async (req, res) => {
             let we = (wkExpR.data || []).find(r => r.month === m);
             let st = (stockR.data || []).find(r => r.month === m);
             let elec = (elecR.data || []).find(r => r.month === m);
-            let comm = (commR.data || []).find(r => r.month === m);
-            return { month: m, opening_stock: +st?.opening || 0, closing_stock: +st?.closing || 0, sales: +s?.val || 0, spare1: +p?.spare1 || 0, spare5: +p?.spare5 || 0, salary: +sal?.val || 0, rent: +rent?.val || 0, workshop: +we?.val || 0, electricity: +elec?.val || 0, commission: +comm?.val || 0 };
-        });
-        res.json({ data });
+            let commTally = (commTallyR.data || []).find(r => r.month === m);
+            let commUpload = (commUploadR.data || []).find(r => r.month === m);
+            // A Tally scan is the source of truth. Uploaded claim-sheet values
+            // only support historical months where the ledger is not yet present.
+            const commission = Number(commTally?.val ?? commUpload?.val ?? 0);
+            const labourSales = Number(s?.labour_sales ?? 0);
+            const sparesSales = Number(s?.spares_sales ?? 0);
+            const workshopSales = Number(s?.workshop_sales ?? 0);
+            return {
+                month: m, opening_stock: st?.opening == null ? null : Number(st.opening),
+                closing_stock: st?.closing == null ? null : Number(st.closing),
+                sales: Math.round((labourSales + sparesSales + workshopSales + commission) * 100) / 100,
+                labour_sales: labourSales, spares_sales: sparesSales, workshop_sales: workshopSales,
+                spare1: +p?.spare1 || 0, salary: +sal?.val || 0, rent: +rent?.val || 0,
+                workshop: +we?.val || 0, electricity: +elec?.val || 0, commission
+            };
+        }).filter(row => Object.entries(row).some(([key, value]) => key !== 'month' && Math.abs(Number(value) || 0) > 0.004));
+        const commissionSource = (commTallyR.data || []).length ? 'tally' : ((commUploadR.data || []).length ? 'uploaded-fallback' : 'unavailable');
+        res.json({ data, commission_source: commissionSource });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -5694,7 +6303,7 @@ app.post('/api/workshop/stock/upload', async (req, res) => {
         )`);
         await p.query("DELETE FROM workshop_stock");
         for (let r of rows) {
-            let md = r.month, ov = r.opening_value || 0, cv = r.closing_value || 0;
+            let md = r.month, ov = r.opening_value ?? null, cv = r.closing_value ?? null;
             if (md) await p.query("INSERT INTO workshop_stock (month_date, opening_value, closing_value) VALUES (?,?,?) ON DUPLICATE KEY UPDATE opening_value=VALUES(opening_value), closing_value=VALUES(closing_value)", [md, ov, cv]);
         }
         res.json({ success: true, count: rows.length });
@@ -6235,15 +6844,16 @@ app.get('/api/booking-monthwise', async (req, res) => {
         const allBookingMonthsSet = new Set();
         parsed.forEach(r=>{ let bd=parseBookingDate(r.BookingDate); if(bd) allBookingMonthsSet.add(fmtYM(bd)); });
         const allBookingMonths = [...allBookingMonthsSet].sort();
-        const todayYM = new Date().toISOString().slice(0,7);
-        let selectedMonth = req.query.month ? String(req.query.month).trim() : todayYM;
-        if (!/^\d{4}-\d{2}$/.test(selectedMonth)) selectedMonth = todayYM;
-        if (!allBookingMonths.includes(selectedMonth)) {
-            // if current month not in data, keep it (show 0 new) but ensure trend can be built
-            // add to set for selector if not exists and <= today
-        }
-        // For selector, merge allBookingMonths + selectedMonth + last 12 months for completeness
-        const monthsAvailable = [...new Set([...allBookingMonths, selectedMonth])].sort();
+        const bookingMonth = /^\d{4}-(0[1-9]|1[0-2])$/;
+        const latestDataMonth = allBookingMonths.at(-1) || new Date().toISOString().slice(0,7);
+        const selectedMonth = bookingMonth.test(req.query.month || '') ? String(req.query.month) : latestDataMonth;
+        const rangeStart = req.query.preset === 'latest' ? selectedMonth :
+            bookingMonth.test(req.query.from || '') && req.query.from <= selectedMonth ? String(req.query.from) : '';
+        const cohort = rangeStart ? parsed.filter(row => {
+            const booked = parseBookingDate(row.BookingDate);
+            const month = booked ? fmtYM(booked) : '';
+            return month >= rangeStart && month <= selectedMonth;
+        }) : parsed;
         // helpers to compute pipeline for a given month (snapshot as-of-now, matching screenshot: pool = pending from before + new)
         function computePipeline(ym){
             const me = monthEndDate(ym);
@@ -6291,12 +6901,13 @@ app.get('/api/booking-monthwise', async (req, res) => {
             return { month: ym, pendingBroughtForward: brought, newBookings, pool, delivered: poolDelivered, billed: poolBilled, cancelled: poolCancelled, carriedForward: poolCarried, pctDelivered: pct(poolDelivered), pctBilled: pct(poolBilled), pctCancelled: pct(poolCancelled), pctCarried: pct(poolCarried) };
         }
         const pipeline = computePipeline(selectedMonth);
-        // 11-month trend ending at selectedMonth
-        let trend=[];
-        for(let i=10;i>=0;i--){
-            let ym=addMonths(selectedMonth, -i);
+        const trend = [];
+        const trendStart = rangeStart || addMonths(selectedMonth, -10);
+        if (trendStart < addMonths(selectedMonth, -120)) return res.status(400).json({error:'Choose a booking period of 10 years or less.'});
+        for (let ym = trendStart; ym <= selectedMonth; ym = addMonths(ym, 1)) {
             let pl=computePipeline(ym);
             trend.push({ month: ym, label: ym.slice(2), pool: pl.pool, delivered: pl.delivered, billed: pl.billed, cancelled: pl.cancelled, backlog: pl.carriedForward, newBookings: pl.newBookings, brought: pl.pendingBroughtForward });
+            if (ym === selectedMonth) break;
         }
         // Pending backlog — how old is it? (open only, as of selected month end)
         const selMonthEnd = monthEndDate(selectedMonth);
@@ -6328,9 +6939,9 @@ app.get('/api/booking-monthwise', async (req, res) => {
         });
         const extreme = openRows.filter(r=>r.ageDays>180).length;
         const pctExtreme = totalOpen ? Math.round(extreme/totalOpen*100) : 0;
-        // Which models are slowest to deliver (Family level, overall)
+        // Range-based performance uses bookings created in the selected months.
         const familyMap={};
-        parsed.forEach(r=>{
+        cohort.forEach(r=>{
             const fam=String(r.Family||'').trim(); if(!fam) return;
             if(!familyMap[fam]) familyMap[fam]={ bookings:0, delivered:0, pending:0, cancelled:0, days:[] };
             familyMap[fam].bookings++;
@@ -6346,7 +6957,7 @@ app.get('/api/booking-monthwise', async (req, res) => {
         })).sort((a,b)=> b.bookings - a.bookings);
         // Which lead source actually converts
         const srcMap={};
-        parsed.forEach(r=>{
+        cohort.forEach(r=>{
             const src=String(r.PrimaryEnquirySource||'').trim() || 'Unknown';
             if(!srcMap[src]) srcMap[src]={ bookings:0, delivered:0, cancelled:0, pending:0 };
             srcMap[src].bookings++;
@@ -6357,7 +6968,7 @@ app.get('/api/booking-monthwise', async (req, res) => {
         });
         const leadSource = Object.entries(srcMap).map(([k,v])=>({
             source:k, bookings:v.bookings, delivered:v.delivered, cancelled:v.cancelled, pending:v.pending,
-            pct: parsed.length ? Math.round(v.bookings/parsed.length*100) : 0,
+            pct: cohort.length ? Math.round(v.bookings/cohort.length*100) : 0,
             conversion: v.bookings ? Math.round(v.delivered/v.bookings*100) : 0
         })).sort((a,b)=> b.bookings - a.bookings);
         // Booked vs delivered vs cancelled by module (Family) — for 100% stacked
@@ -6373,9 +6984,8 @@ app.get('/api/booking-monthwise', async (req, res) => {
             bookingNumber: r.bookingNumber, customer: r.customer, phone: r.phone, model: r.model, family: r.family, bookingDate: r.bookingDate, ageDays: r.ageDays, status: r.rawStatus || r.status, bucket: r.bucket
         }));
         // Enrich meta
-        const latestDataMonth = allBookingMonths.length ? allBookingMonths[allBookingMonths.length-1] : selectedMonth;
         res.json({
-            meta: { selectedMonth, monthsAvailable, latestDataMonth, totalRows: parsed.length, filename: rows[0].filename||'' },
+            meta: { selectedMonth, monthsAvailable:allBookingMonths, latestDataMonth, totalRows:cohort.length, filename: rows[0].filename||'' },
             pipeline, trend, pendingBacklog: { totalOpen, buckets, extreme, pctExtreme, analysisDate: selMonthEnd.toISOString().slice(0,10) },
             slowestModels, leadSource, byModule, callList
         });
@@ -6513,10 +7123,10 @@ app.get('/api/mindmap/amounts', async (req, res) => {
             " GROUP BY a.ledger HAVING amount != 0 ORDER BY amount DESC");
 
         // ── card totals ──
-        const salesTot = await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND l.parent IN ('Sales Accounts','Accessories Sales','Spares Sales')" + dateClause);
+        const salesTot = await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND l.parent IN (SELECT name FROM mst_group WHERE primary_group='Sales Accounts' UNION SELECT 'Accessories Sales')" + dateClause);
         const directTot = await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exB4 + "l.parent='Direct Incomes'" + dateClause);
         const indirectIncTot = await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exB4 + "l.parent='Indirect Incomes'" + dateClause);
-        const purchTot = await tot("SELECT ROUND(-SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exB4 + "l.parent='Purchase Accounts'" + dateClause);
+        const purchTot = await tot("SELECT ROUND(-SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + exB4 + "l.parent IN (SELECT name FROM mst_group WHERE primary_group='Purchase Accounts')" + dateClause);
 
         const baseOpen = async (grp) => {
             let gc = '';
@@ -6534,10 +7144,10 @@ app.get('/api/mindmap/amounts', async (req, res) => {
         // ── drilldown tables ──
         // Sales rows: Vehicle / Accessories / Welcome Kit (+ spares for completeness)
         const sRows = [
-            { label: 'Total Sales - Vehicle', amount: rnd(await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND l.parent='Sales Accounts' AND a.ledger='Motorcycle Sales'" + dateClause)) },
-            { label: 'Total Sales - Accessories', amount: rnd(await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND ((l.parent='Sales Accounts' AND a.ledger='Accessories Sales') OR l.parent='Accessories Sales')" + dateClause)) },
-            { label: 'Welcome Kit Sales', amount: rnd(await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND l.parent='Sales Accounts' AND a.ledger='Welcome Kit Sales'" + dateClause)) },
-            { label: 'Spares Sales (Workshop)', amount: rnd(await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type LIKE 'Sales%' AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND l.parent='Spares Sales'" + dateClause)) }
+            { label: 'Total Sales - Vehicle', amount: rnd(await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND l.parent='Sales Accounts' AND a.ledger='Motorcycle Sales'" + dateClause)) },
+            { label: 'Total Sales - Accessories', amount: rnd(await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND ((l.parent='Sales Accounts' AND a.ledger='Accessories Sales') OR l.parent='Accessories Sales')" + dateClause)) },
+            { label: 'Welcome Kit Sales', amount: rnd(await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND l.parent='Sales Accounts' AND a.ledger='Welcome Kit Sales'" + dateClause)) },
+            { label: 'Spares Sales (Workshop)', amount: rnd(await tot("SELECT ROUND(SUM(a.amount),2) val FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE (v.voucher_type IN (SELECT name FROM mst_vouchertype WHERE parent='Sales' OR name='Sales') AND a.amount>0 OR v.voucher_type='Credit Note' AND a.amount<0) AND " + excl + " AND l.parent='Spares Sales'" + dateClause)) }
         ];
         const salesRowsTotal = rnd(sRows.reduce((s, r) => s + r.amount, 0));
 
@@ -6560,7 +7170,7 @@ app.get('/api/mindmap/amounts', async (req, res) => {
 
         // Indirect expenses rows (grouped exactly like /api/expenses)
         const rentGrps = "'Shop 11','Shop 12','Shop 13','Workshop Rent','Rent Expense'";
-        const indBase = "l.parent IN ('Indirect Expenses','Other Expenses','Office Expense','Rent Expense','Showroom Expenses','Workshop Expense','Electricity Expenses','Bank Charges','Finance Cost','Professional Fees','Salary A/c','Transport Charges','Shop 11','Shop 12','Shop 13','Workshop Rent')";
+        const indBase = "l.parent IN (SELECT name FROM mst_group WHERE primary_group='Indirect Expenses')";
         const indGrpMap = "CASE WHEN l.parent IN (" + rentGrps + ") THEN 'Rent Expenses' ELSE l.parent END";
         const ieR = await query("SELECT " + indGrpMap + " particulars, ROUND(-SUM(a.amount),2) amount FROM trn_accounting a JOIN trn_voucher v ON v.guid=a.guid LEFT JOIN mst_ledger l ON a.ledger=l.name WHERE " + indBase + " AND " + excl + " AND v.date>=" + q(pf) + " AND v.date<=" + q(to) + " GROUP BY 1 ORDER BY amount DESC");
         const indRows = (ieR.data || []).map(r2 => ({ label: r2.particulars, amount: rnd(r2.amount) }));
@@ -6650,20 +7260,22 @@ app.delete('/api/mindmap/node/:id', async (req, res) => {
 // SPA fallback — all unmatched routes serve indexHTML
 app.get('/{*path}', (req, res) => { res.set('Cache-Control', 'no-cache, no-store, must-revalidate'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 
-process.on('unhandledRejection', (reason) => {
+if (!globalThis.__TALLY_WORKER_ENV) process.on('unhandledRejection', (reason) => {
     console.error('Unhandled Rejection:', reason);
 });
 
-app.listen(process.env.PORT || 3001, async () => {
-    console.log('Dashboard: http://localhost:' + (process.env.PORT || 3001));
+if (!globalThis.__TALLY_WORKER_ENV) app.listen(Number(process.env.PORT) || 3001, localCompany ? '127.0.0.1' : undefined, async () => {
+    const url = 'http://' + (localCompany ? '127.0.0.1' : 'localhost') + ':' + (Number(process.env.PORT) || 3001);
+    console.log('Dashboard: ' + url);
     if (isCloudMode()) {
         const t = await testGmailConnection();
         console.log('[Gmail] connection test → ' + (t.ok ? 'OK' : 'FAIL: ' + t.error));
     }
-    let url = 'http://localhost:' + (process.env.PORT || 3001);
     try {
         if (process.platform === 'win32') {
             execSync('cmd /c start "" "' + url + '"', { timeout: 5000, windowsHide: true });
         }
     } catch (e) { /* browser open failed, ignore */ }
 });
+
+export { app };

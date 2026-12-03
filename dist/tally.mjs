@@ -39,8 +39,7 @@ class _tally {
                 todate: 'auto',
                 frequency: 0,
                 sync: 'full',
-                batchsize: 5000,
-                timeout: 30000
+                batchsize: 5000
             };
             logger.logError('tally()', err);
             throw err;
@@ -285,12 +284,14 @@ class _tally {
                         if (flgIsTransactionChanged) {
                             //check if any Voucher Type is set to auto numbering
                             //automatic voucher number shifts voucher numbers of all subsequent date vouchers on insertion of in-between vouchers which requires updation
-                            let countAutoNumberVouchers = await database.executeNonQuery(`select count(*) as c from mst_vouchertype where numbering_method like '%Auto%' ;`);
+                            let countAutoNumberVouchers = await database.executeScalar(`select count(*) as c from mst_vouchertype where numbering_method like '%Auto%' ;`);
                             if (countAutoNumberVouchers) {
                                 logger.logMessage('  processing voucher number updates');
                                 await database.executeNonQuery('truncate table _vchnumber;');
                                 //pull list of voucher numbers for all the vouchers
-                                let activeTable = this.lstTableTransactionYaml.filter(p => p.name = 'trn_voucher')[0];
+                                let activeTable = this.lstTableTransactionYaml.find(p => p.name === 'trn_voucher');
+                                if (!activeTable)
+                                    throw new Error('trn_voucher export definition is missing');
                                 let lstActiveTableFilter = activeTable.filters || [];
                                 lstActiveTableFilter.push('$$IsEqual:($NumberingMethod:VoucherType:$VoucherTypeName):"Automatic"');
                                 if (Array.isArray(activeTable.filters))
@@ -361,7 +362,9 @@ class _tally {
                             logger.logMessage('Invalid from / to date specified');
                             return reject();
                         }
-                        else {} // skip setTallyTargetPeriod to avoid changing Tally's current period
+                        else {
+                            await this.setTallyTargetPeriod(this.periodFromDate, this.periodToDate);
+                        }
                     }
                     let lstTables = [];
                     if (this.importMaster) {
@@ -420,20 +423,14 @@ class _tally {
                     if (this.isDefinitionYAML) {
                         //dump data exported from Tally to CSV file required for bulk import
                         logger.logMessage('Generating CSV files from Tally [%s]', new Date().toLocaleString());
-                        let fetchTasks = lstTables.map(targetTable => ({
-                            targetTable,
-                            targetTableConfig: this.lstTableYaml.filter(p => p.name == targetTable)[0]
-                        }));
-                        const PARALLEL_FETCHES = 10;
-                        for (let i = 0; i < fetchTasks.length; i += PARALLEL_FETCHES) {
-                            let batch = fetchTasks.slice(i, i + PARALLEL_FETCHES);
-                            await Promise.all(batch.map(async (task) => {
-                                let timestampBegin = Date.now();
-                                await this.processReport(task.targetTable, task.targetTableConfig, configTallyXML);
-                                let timestampEnd = Date.now();
-                                let elapsedSecond = utility.Number.round((timestampEnd - timestampBegin) / 1000, 3);
-                                logger.logMessage('  saving file %s.csv [%f sec]', task.targetTable, elapsedSecond);
-                            }));
+                        for (let i = 0; i < lstTables.length; i++) {
+                            let timestampBegin = Date.now();
+                            let targetTable = lstTables[i];
+                            let targetTableConfig = this.lstTableYaml.filter(p => p.name == targetTable)[0];
+                            await this.processReport(targetTable, targetTableConfig, configTallyXML);
+                            let timestampEnd = Date.now();
+                            let elapsedSecond = utility.Number.round((timestampEnd - timestampBegin) / 1000, 3);
+                            logger.logMessage('  saving file %s.csv [%f sec]', targetTable, elapsedSecond);
                         }
                     }
                     else {
@@ -512,18 +509,12 @@ class _tally {
                         if (this.isDefinitionYAML) {
                             //perform CSV file based bulk import into database
                             logger.logMessage('Loading CSV files to database tables [%s]', new Date().toLocaleString());
-                            let loadTasks = lstTables.map(targetTable => ({
-                                targetTable,
-                                targetTableConfig: this.lstTableYaml.filter(p => p.name == targetTable)[0]
-                            }));
-                            const PARALLEL_LOADS = 5;
-                            for (let i = 0; i < loadTasks.length; i += PARALLEL_LOADS) {
-                                let batch = loadTasks.slice(i, i + PARALLEL_LOADS);
-                                await Promise.all(batch.map(async (task) => {
-                                    let rowCount = await database.bulkLoad(path.join(process.cwd(), `./csv/${task.targetTable}.data`), task.targetTable, task.targetTableConfig.fields.map(p => p.type));
-                                    fs.unlinkSync(path.join(process.cwd(), `./csv/${task.targetTable}.data`));
-                                    logger.logMessage('  %s: imported %d rows', task.targetTable, rowCount);
-                                }));
+                            for (let i = 0; i < lstTables.length; i++) {
+                                let targetTable = lstTables[i];
+                                let targetTableConfig = this.lstTableYaml.filter(p => p.name == targetTable)[0];
+                                let rowCount = await database.bulkLoad(path.join(process.cwd(), `./csv/${targetTable}.data`), targetTable, targetTableConfig.fields.map(p => p.type));
+                                fs.unlinkSync(path.join(process.cwd(), `./csv/${targetTable}.data`)); //delete raw file
+                                logger.logMessage('  %s: imported %d rows', targetTable, rowCount);
                             }
                         }
                         else {
@@ -640,13 +631,13 @@ class _tally {
                         path: '',
                         method: 'POST',
                         headers: {
-                            'Content-Length': Buffer.byteLength(msg, 'utf8'),
-                            'Content-Type': 'text/xml'
+                            'Content-Length': Buffer.byteLength(msg, 'utf16le'),
+                            'Content-Type': 'text/xml;charset=utf-16'
                         }
                     }, (res) => {
                         let data = '';
                         res
-                            .setEncoding('utf8')
+                            .setEncoding('utf16le')
                             .on('data', (chunk) => {
                             let result = chunk.toString() || '';
                             data += result;
@@ -675,7 +666,7 @@ class _tally {
                             reject('Tally request timed out');
                         }
                     });
-                    req.write(msg, 'utf8');
+                    req.write(msg, 'utf16le');
                     req.end();
                 }
                 catch (err) {
@@ -690,15 +681,15 @@ class _tally {
     saveTallyXMLResponse(msg, filename) {
         return new Promise((resolve, reject) => {
             try {
-                let strResponse = fs.createWriteStream(filename, { encoding: 'utf8' });
+                let strResponse = fs.createWriteStream(filename, { encoding: 'utf16le' });
                 let req = http.request({
                     hostname: this.config.server,
                     port: this.config.port,
                     path: '',
                     method: 'POST',
                     headers: {
-                        'Content-Length': Buffer.byteLength(msg, 'utf8'),
-                        'Content-Type': 'text/xml'
+                        'Content-Length': Buffer.byteLength(msg, 'utf16le'),
+                        'Content-Type': 'text/xml;charset=utf-16'
                     }
                 }, (res) => {
                     // if statusCode is OK, pipe the response to file
@@ -716,7 +707,6 @@ class _tally {
                     logger.logError('tally.saveTallyXMLResponse()', reqError['message'] || '');
                     reject(reqError);
                 });
-                req.setTimeout(this.config.timeout || 30000, () => { req.destroy(); strResponse.close(); fs.unlinkSync(filename); reject('Tally request timed out'); });
                 strResponse.on('finish', () => {
                     strResponse.close();
                     resolve();
@@ -726,7 +716,7 @@ class _tally {
                     logger.logError('tally.saveTallyXMLResponse()', err);
                     reject(err);
                 });
-                req.write(msg, 'utf8');
+                req.write(msg, 'utf16le');
                 req.end();
             }
             catch (err) {
@@ -831,9 +821,21 @@ class _tally {
                         await database.executeNonQuery('truncate table config;');
                         await database.executeNonQuery(`insert into config(name,value) values('Update Timestamp','${new Date().toLocaleString()}'),('Company Name','${companyName}'),('Period From','${this.config.fromdate}'),('Period To','${this.config.todate}'),('Last AlterID Master','${altIdMaster}'),('Last AlterID Transaction','${altIdTransaction}');`);
                     }
-                    else if (/^(csv|bigquery)$/g.test(database.config.technology)) {
+                    else if (/^(csv|json|bigquery)$/g.test(database.config.technology)) {
                         let csvContent = `name,value\r\nUpdate Timestamp,${new Date().toLocaleString().replace(',', '')}\r\nCompany Name,${companyName}\r\nPeriod From,${this.config.fromdate}\r\nPeriod To,${this.config.todate}\r\Last AlterID nMaster,${altIdMaster}\r\Last AlterID nTransaction,${altIdTransaction}`;
-                        fs.writeFileSync('./csv/config.csv', csvContent, { encoding: 'utf-8' });
+                        if (database.config.technology == 'json') {
+                            fs.writeFileSync('./csv/config.json', JSON.stringify({
+                                'Update Timestamp': new Date().toISOString(),
+                                'Company Name': companyName,
+                                'Period From': this.config.fromdate,
+                                'Period To': this.config.todate,
+                                'Last AlterID Master': altIdMaster,
+                                'Last AlterID Transaction': altIdTransaction
+                            }), { encoding: 'utf-8' });
+                        }
+                        else {
+                            fs.writeFileSync('./csv/config.csv', csvContent, { encoding: 'utf-8' });
+                        }
                         if (database.config.technology == 'bigquery') {
                             await database.uploadGoogleBigQuery('config');
                         }
@@ -1284,7 +1286,7 @@ class _tally {
             try {
                 let retval = [];
                 //create realdline interface to read XML file line by line
-                const fileStream = xmlContent ? stream.Readable.from(xmlContent) : fs.createReadStream(`./csv/${targetCollection}.xml`, { encoding: 'utf8' });
+                const fileStream = xmlContent ? stream.Readable.from(xmlContent) : fs.createReadStream(`./csv/${targetCollection}.xml`, { encoding: 'utf16le' });
                 const rl = readline.createInterface({
                     input: fileStream,
                     crlfDelay: Infinity

@@ -1,0 +1,31 @@
+{
+	"name": "tally-database-loader",
+	"main": "worker.mjs",
+	"compatibility_date": "2026-10-28",
+	"observability": {
+		"enabled": true
+	},
+	"ai": { "binding": "AI" },
+	"assets": {
+		"directory": "./assets",
+		"binding": "ASSETS",
+		"run_worker_first": true,
+		"not_found_handling": "single-page-application"
+	},
+	"vars": {
+		"DEPLOY_MODE": "cloud",
+		"DB_TECHNOLOGY": "d1",
+		"DB_SCHEMA": "legacy_automotive",
+		"SITE_URL": "https://legacy-automotive.workers.dev",
+		"AUTH_MODE": "access",
+		"TEAM_DOMAIN": "https://rough-grass-94f8.cloudflareaccess.com",
+		"POLICY_AUD": "8eb6124ba94ceb735288f38f65e8f024b8cca8b2e9896e3d8819bd4045e2d908"
+	},
+	"d1_databases": [
+		{
+			"binding": "TALLY_DB",
+			"database_name": "tally-database",
+			"database_id": "cb4948c9-84aa-4549-a21f-69ba1d61aaa7"
+		}
+	]
+}

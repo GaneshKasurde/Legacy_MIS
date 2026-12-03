@@ -17,6 +17,17 @@ class _database {
     bigquery: BigQuery = new BigQuery();
     connectionPoolPostgres: postgres.Pool = new postgres.Pool({});
 
+    private mysqlSslOptions() {
+        if (!this.config.ssl) return undefined;
+        const caSetting = typeof this.config.ssl === 'object' ? this.config.ssl.ca : '';
+        if (!caSetting) return { rejectUnauthorized: true };
+        if (caSetting.includes('-----BEGIN CERTIFICATE-----')) {
+            return { ca: caSetting, rejectUnauthorized: true };
+        }
+        if (!fs.existsSync(caSetting)) throw new Error(`Database CA certificate not found: ${caSetting}`);
+        return { ca: fs.readFileSync(caSetting, 'utf8'), rejectUnauthorized: true };
+    }
+
     constructor() {
         try {
             this.config = JSON.parse(fs.readFileSync('./config.json', 'utf8'))['database'];
@@ -104,9 +115,7 @@ class _database {
                         database: this.config.schema,
                         user: this.config.username,
                         password: this.config.password,
-                        ssl: !this.config.ssl ? undefined : {
-                            rejectUnauthorized: false
-                        }
+                        ssl: this.mysqlSslOptions()
                     });
                     try {
                         let connection = await connectionPoolMysql.getConnection();
@@ -595,7 +604,7 @@ class _database {
                         database: this.config.schema,
                         port: this.config.port,
                         trustServerCertificate: true,
-                        encrypt: this.config.ssl,
+                        encrypt: !!this.config.ssl,
                         rowCollectionOnRequestCompletion: true
                     }
                 });
@@ -692,7 +701,7 @@ class _database {
                         database: this.config.schema,
                         port: this.config.port,
                         trustServerCertificate: true,
-                        encrypt: this.config.ssl,
+                        encrypt: !!this.config.ssl,
                         rowCollectionOnRequestCompletion: true
                     }
                 });
@@ -755,9 +764,7 @@ class _database {
                 database: this.config.schema,
                 user: this.config.username,
                 password: this.config.password,
-                ssl: !this.config.ssl ? undefined : {
-                    rejectUnauthorized: false
-                },
+                ssl: this.mysqlSslOptions(),
                 infileStreamFactory: p => fs.createReadStream(p)
             });
             try {
@@ -830,7 +837,7 @@ class _database {
                         database: this.config.schema,
                         port: this.config.port,
                         trustServerCertificate: true,
-                        encrypt: this.config.ssl,
+                        encrypt: !!this.config.ssl,
                         rowCollectionOnRequestCompletion: true,
                         requestTimeout: 0
                     }
@@ -941,7 +948,7 @@ class _database {
                         database: this.config.schema,
                         port: this.config.port,
                         trustServerCertificate: true,
-                        encrypt: this.config.ssl,
+                        encrypt: !!this.config.ssl,
                         rowCollectionOnRequestCompletion: true,
                         requestTimeout: 0
                     }

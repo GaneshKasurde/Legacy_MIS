@@ -1,0 +1,30 @@
+{
+  "name": "tally-database-loader-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "node build-assets.mjs",
+    "dev": "wrangler dev --config wrangler.jsonc",
+    "predeploy": "node build-assets.mjs",
+    "deploy": "wrangler deploy --config wrangler.jsonc",
+    "login": "wrangler login --config wrangler.jsonc",
+    "create-db": "wrangler d1 create tally-database --binding TALLY_DB --update-config --config wrangler.jsonc",
+    "provision-company": "node provision-company.mjs",
+    "setup-d1-secret": "node configure-d1-bridge-secret.mjs",
+    "audit-aiven": "node audit-aiven-d1-schema.mjs",
+    "export-aiven": "node export-aiven-to-d1.mjs",
+    "import-d1": "node import-d1-export.mjs",
+    "verify-d1": "node verify-d1-import.mjs",
+    "sync-tally-stock": "node sync-tally-stock.mjs && wrangler d1 execute tally-database --remote --config wrangler.jsonc --file .migration/tally-stock-snapshot.sql",
+    "sync-tally-d1-dry-run": "node sync-tally-to-d1.mjs",
+    "sync-tally-d1": "node sync-tally-to-d1.mjs --apply",
+    "sync-tally-d1-watch": "node sync-tally-to-d1.mjs --apply --watch"
+  },
+  "devDependencies": {
+    "@napi-rs/keyring": "^1.3.0",
+    "wrangler": "^4.136.0"
+  },
+  "dependencies": {
+    "jose": "^6.2.13"
+  }
+}

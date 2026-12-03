@@ -312,14 +312,15 @@ class _tally {
                         if (flgIsTransactionChanged) {
                             //check if any Voucher Type is set to auto numbering
                             //automatic voucher number shifts voucher numbers of all subsequent date vouchers on insertion of in-between vouchers which requires updation
-                            let countAutoNumberVouchers = await database.executeNonQuery(`select count(*) as c from mst_vouchertype where numbering_method like '%Auto%' ;`);
+                            let countAutoNumberVouchers = await database.executeScalar<number>(`select count(*) as c from mst_vouchertype where numbering_method like '%Auto%' ;`);
                             if (countAutoNumberVouchers) {
 
                                 logger.logMessage('  processing voucher number updates');
                                 await database.executeNonQuery('truncate table _vchnumber;');
 
                                 //pull list of voucher numbers for all the vouchers
-                                let activeTable = this.lstTableTransactionYaml.filter(p => p.name = 'trn_voucher')[0];
+                                let activeTable = this.lstTableTransactionYaml.find(p => p.name === 'trn_voucher');
+                                if (!activeTable) throw new Error('trn_voucher export definition is missing');
                                 let lstActiveTableFilter = activeTable.filters || [];
                                 lstActiveTableFilter.push('$$IsEqual:($NumberingMethod:VoucherType:$VoucherTypeName):"Automatic"');
                                 if (Array.isArray(activeTable.filters))
@@ -870,9 +871,20 @@ class _tally {
                         await database.executeNonQuery('truncate table config;');
                         await database.executeNonQuery(`insert into config(name,value) values('Update Timestamp','${new Date().toLocaleString()}'),('Company Name','${companyName}'),('Period From','${this.config.fromdate}'),('Period To','${this.config.todate}'),('Last AlterID Master','${altIdMaster}'),('Last AlterID Transaction','${altIdTransaction}');`);
                     }
-                    else if (/^(csv|bigquery)$/g.test(database.config.technology)) {
+                    else if (/^(csv|json|bigquery)$/g.test(database.config.technology)) {
                         let csvContent = `name,value\r\nUpdate Timestamp,${new Date().toLocaleString().replace(',', '')}\r\nCompany Name,${companyName}\r\nPeriod From,${this.config.fromdate}\r\nPeriod To,${this.config.todate}\r\Last AlterID nMaster,${altIdMaster}\r\Last AlterID nTransaction,${altIdTransaction}`;
-                        fs.writeFileSync('./csv/config.csv', csvContent, { encoding: 'utf-8' });
+                        if (database.config.technology == 'json') {
+                            fs.writeFileSync('./csv/config.json', JSON.stringify({
+                                'Update Timestamp': new Date().toISOString(),
+                                'Company Name': companyName,
+                                'Period From': this.config.fromdate,
+                                'Period To': this.config.todate,
+                                'Last AlterID Master': altIdMaster,
+                                'Last AlterID Transaction': altIdTransaction
+                            }), { encoding: 'utf-8' });
+                        } else {
+                            fs.writeFileSync('./csv/config.csv', csvContent, { encoding: 'utf-8' });
+                        }
                         if (database.config.technology == 'bigquery') {
                             await database.uploadGoogleBigQuery('config');
                         }

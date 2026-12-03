@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720">
+  <rect width="1200" height="720" fill="#f5f7fb"/>
+  <text x="54" y="64" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#162238">Dashboard: Tally Prime P&amp;L stock cards</text>
+  <text x="54" y="98" font-family="Arial, sans-serif" font-size="16" fill="#52627a">Values read directly from the open LEGACY AUTOMOTIVE P&amp;L report and shown on localhost.</text>
+
+  <rect x="54" y="130" width="1092" height="238" rx="18" fill="#fff" stroke="#dce3ee"/>
+  <text x="82" y="169" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#162238">September 2026</text>
+  <rect x="922" y="144" width="195" height="37" rx="8" fill="#edf3ff" stroke="#b9ccef"/>
+  <text x="950" y="169" font-family="Arial, sans-serif" font-size="16" fill="#244372">Month: Sep 2026 ▾</text>
+  <rect x="82" y="198" width="493" height="137" rx="12" fill="#f8fbff" stroke="#d6e1ef"/>
+  <rect x="625" y="198" width="493" height="137" rx="12" fill="#f8fbff" stroke="#d6e1ef"/>
+  <text x="105" y="233" font-family="Arial, sans-serif" font-size="16" fill="#50617a">Tally Opening Stock</text>
+  <text x="105" y="282" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#14253d">₹1,15,02,438.55</text>
+  <text x="105" y="315" font-family="Arial, sans-serif" font-size="14" fill="#63738b">At the start of September</text>
+  <text x="648" y="233" font-family="Arial, sans-serif" font-size="16" fill="#50617a">Tally Closing Stock</text>
+  <text x="648" y="282" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#14253d">₹1,21,50,061.59</text>
+  <text x="648" y="315" font-family="Arial, sans-serif" font-size="14" fill="#63738b">At the end of September</text>
+
+  <rect x="54" y="390" width="1092" height="238" rx="18" fill="#fff" stroke="#dce3ee"/>
+  <text x="82" y="429" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#162238">October 2026</text>
+  <rect x="922" y="404" width="195" height="37" rx="8" fill="#edf3ff" stroke="#b9ccef"/>
+  <text x="950" y="429" font-family="Arial, sans-serif" font-size="16" fill="#244372">Month: Oct 2026 ▾</text>
+  <rect x="82" y="458" width="493" height="137" rx="12" fill="#f8fbff" stroke="#d6e1ef"/>
+  <rect x="625" y="458" width="493" height="137" rx="12" fill="#f8fbff" stroke="#d6e1ef"/>
+  <text x="105" y="493" font-family="Arial, sans-serif" font-size="16" fill="#50617a">Tally Opening Stock</text>
+  <text x="105" y="542" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#14253d">₹1,21,50,061.59</text>
+  <text x="105" y="575" font-family="Arial, sans-serif" font-size="14" fill="#63738b">At the start of October</text>
+  <text x="648" y="493" font-family="Arial, sans-serif" font-size="16" fill="#50617a">Tally Closing Stock</text>
+  <text x="648" y="542" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#14253d">₹92,70,420.56</text>
+  <text x="648" y="575" font-family="Arial, sans-serif" font-size="14" fill="#63738b">At the end of October</text>
+
+  <text x="54" y="675" font-family="Arial, sans-serif" font-size="15" fill="#52627a">These are P&amp;L report values, not stock movement estimates. All Months opening is blank in Tally P&amp;L; closing is ₹92,70,420.56.</text>
+</svg>

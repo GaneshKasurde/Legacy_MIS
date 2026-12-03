@@ -1,0 +1,8 @@
+{
+  "slug": "vogue-motocorp",
+  "name": "Vogue Motocorp LLP",
+  "tallyCompany": "VOGUE MOTOCORP LLP",
+  "ownerEmail": "owner@example.com",
+  "tallyHost": "localhost",
+  "tallyPort": 9000
+}

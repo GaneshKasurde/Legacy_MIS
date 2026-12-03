@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="610" viewBox="0 0 1200 610">
+  <rect width="1200" height="610" fill="#f4f6fa"/>
+  <text x="46" y="58" font-family="Arial,sans-serif" font-size="29" font-weight="700" fill="#172033">Settings · Image generation — proposed preview</text>
+  <rect x="46" y="88" width="1108" height="478" rx="18" fill="#fff" stroke="#d8dee9"/>
+  <rect x="46" y="88" width="1108" height="64" rx="18" fill="#fff"/>
+  <text x="76" y="128" font-family="Arial,sans-serif" font-size="17" fill="#687386">General</text>
+  <text x="196" y="128" font-family="Arial,sans-serif" font-size="17" fill="#687386">Cloud deployment</text>
+  <rect x="370" y="104" width="185" height="37" rx="8" fill="#152139"/>
+  <text x="388" y="128" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff">Image generation</text>
+  <line x1="46" y1="152" x2="1154" y2="152" stroke="#d8dee9"/>
+  <text x="77" y="194" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#172033">1. Connect image provider</text>
+  <text x="77" y="223" font-family="Arial,sans-serif" font-size="14" fill="#687386">Owner setup on the Tally computer. The key never appears in the cloud page.</text>
+  <text x="77" y="267" font-family="Arial,sans-serif" font-size="14" fill="#344154">Provider</text>
+  <rect x="77" y="278" width="270" height="45" rx="8" fill="#f8f9fc" stroke="#cdd6e3"/>
+  <text x="92" y="306" font-family="Arial,sans-serif" font-size="16" fill="#172033">OpenAI Image API  ▾</text>
+  <text x="370" y="267" font-family="Arial,sans-serif" font-size="14" fill="#344154">API key</text>
+  <rect x="370" y="278" width="355" height="45" rx="8" fill="#f8f9fc" stroke="#cdd6e3"/>
+  <text x="385" y="307" font-family="Arial,sans-serif" font-size="18" fill="#344154">•••• •••• •••• ••••</text>
+  <rect x="739" y="278" width="107" height="45" rx="8" fill="#152139"/>
+  <text x="759" y="307" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#fff">Save key</text>
+  <rect x="860" y="278" width="155" height="45" rx="8" fill="#fff" stroke="#cdd6e3"/>
+  <text x="875" y="307" font-family="Arial,sans-serif" font-size="15" fill="#172033">Test connection</text>
+  <text x="77" y="350" font-family="Arial,sans-serif" font-size="14" fill="#1c7658">● Key saved securely on this computer · only the owner can generate</text>
+  <line x1="77" y1="378" x2="1123" y2="378" stroke="#e2e7ef"/>
+  <text x="77" y="419" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#172033">2. Generate and approve a missing vehicle</text>
+  <rect x="77" y="443" width="300" height="52" rx="8" fill="#f8f9fc" stroke="#cdd6e3"/>
+  <text x="92" y="475" font-family="Arial,sans-serif" font-size="14" fill="#172033">Himalayan 440 · Mustang Brown</text>
+  <text x="391" y="475" font-family="Arial,sans-serif" font-size="22" fill="#9aa4b5">→</text>
+  <rect x="430" y="443" width="148" height="52" rx="8" fill="#152139"/>
+  <text x="448" y="475" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">Generate draft</text>
+  <text x="590" y="475" font-family="Arial,sans-serif" font-size="22" fill="#9aa4b5">→</text>
+  <rect x="628" y="443" width="121" height="52" rx="8" fill="#fff" stroke="#cdd6e3"/>
+  <text x="645" y="475" font-family="Arial,sans-serif" font-size="14" fill="#172033">Review image</text>
+  <text x="763" y="475" font-family="Arial,sans-serif" font-size="22" fill="#9aa4b5">→</text>
+  <rect x="800" y="443" width="137" height="52" rx="8" fill="#fff" stroke="#cdd6e3"/>
+  <text x="818" y="475" font-family="Arial,sans-serif" font-size="14" fill="#172033">Approve image</text>
+  <text x="949" y="475" font-family="Arial,sans-serif" font-size="22" fill="#9aa4b5">→</text>
+  <rect x="984" y="443" width="139" height="52" rx="8" fill="#fff" stroke="#cdd6e3"/>
+  <text x="999" y="475" font-family="Arial,sans-serif" font-size="14" fill="#172033">Publish to site</text>
+  <text x="77" y="537" font-family="Arial,sans-serif" font-size="14" fill="#687386">Each draft remains labelled “AI illustration · colour and trim may differ” on the Sales page.</text>
+</svg>

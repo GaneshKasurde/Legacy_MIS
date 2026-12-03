@@ -1,0 +1,35 @@
+{
+	"name": "legacy-automotive-access-v2",
+	"account_id": "6296b01bac6c1ccf4056a183d7dfb09a",
+	"main": "worker.mjs",
+	"compatibility_date": "2026-10-28",
+	"ai": {
+		"binding": "AI"
+	},
+	"assets": {
+		"directory": "./assets",
+		"binding": "ASSETS",
+		"run_worker_first": true,
+		"not_found_handling": "single-page-application"
+	},
+	"vars": {
+		"DEPLOY_MODE": "cloud",
+		"DB_TECHNOLOGY": "d1",
+		"DB_SCHEMA": "legacy_automotive",
+		"AUTH_MODE": "access_v2",
+		"OWNER_EMAIL": "insights@lodhaglobal.com",
+		"TEAM_DOMAIN": "https://rough-grass-94f8.cloudflareaccess.com",
+		"POLICY_AUD": "1d36e0fc89e041a865fb5cf35835ecd5381edb32836e464619bff4dcda0c45a0",
+		"SITE_URL": "https://legacy-automotive.peepal360.in",
+		"CF_ACCOUNT_ID": "6296b01bac6c1ccf4056a183d7dfb09a",
+		"CF_ACCESS_APP_ID": "f417d7eb-4ee5-4388-98e9-f19e1c472f3c",
+		"CF_ACCESS_POLICY_ID": "07c72cf3-a150-4093-b1a3-455403cae439"
+	},
+	"d1_databases": [
+		{
+			"binding": "TALLY_DB",
+			"database_name": "legacy-automotive-access-v2",
+			"database_id": "b6773a10-f57d-431f-b734-04c5be2305c5"
+		}
+	]
+}

@@ -1,0 +1,22 @@
+{
+  "CLASSIC 350 SIGNATURE WHITE A5": {
+    "src": "/images/approved-8f82b14168c4394713857ad0.webp",
+    "kind": "reference",
+    "transparent": false
+  },
+  "Bullet 350 - Battalion Black": {
+    "src": "/images/bullet_350_battalion_black-removebg-preview.png",
+    "kind": "reference",
+    "transparent": true
+  },
+  "HUNTER 350 Tokyo Black": {
+    "src": "/images/hunter_350_tokyo_black-removebg-preview.png",
+    "kind": "reference",
+    "transparent": true
+  },
+  "Classic 350 Emerald Grey": {
+    "src": "/images/classic_350_emerald_grey-removebg-preview.png",
+    "kind": "reference",
+    "transparent": true
+  }
+}

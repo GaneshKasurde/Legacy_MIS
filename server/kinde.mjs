@@ -4,6 +4,19 @@ let _config = null;
 const flowStore = new Map();
 const FLOW_TTL_MS = 10 * 60 * 1000;
 
+function oauthFlowDb() {
+    return globalThis.__TALLY_WORKER_ENV?.TALLY_DB || null;
+}
+
+function oauthFlowTable() {
+    const schema = String(process.env.DB_SCHEMA || 'legacy_automotive').toLowerCase().replace(/[^a-z0-9_]/g, '_');
+    return `"${schema}__app_oauth_flows"`;
+}
+
+async function ensureOauthFlowTable(db) {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS ${oauthFlowTable()} (state TEXT PRIMARY KEY, code_verifier TEXT NOT NULL, device_json TEXT, created_at INTEGER NOT NULL)`).run();
+}
+
 export function kindeConfigured() {
     return !!(process.env.KINDE_DOMAIN && process.env.KINDE_CLIENT_ID && process.env.KINDE_CLIENT_SECRET);
 }
@@ -45,6 +58,12 @@ export function startKindeFlow(device) {
     console.log('[Kinde] redirect_uri:', redirUri);
     return {
         async buildUrl() {
+            const db = oauthFlowDb();
+            if (db) {
+                await ensureOauthFlowTable(db);
+                await db.prepare(`INSERT INTO ${oauthFlowTable()} (state, code_verifier, device_json, created_at) VALUES (?, ?, ?, ?)`)
+                    .bind(state, codeVerifier, JSON.stringify(device || null), Date.now()).run();
+            }
             const config = await configPromise;
             return buildAuthorizationUrl(config, {
                 scope: 'openid profile email',
@@ -69,7 +88,16 @@ export async function completeKindeFlow(req) {
     pruneFlows();
     const config = await getConfig();
     const state = String(req.query.state || '');
-    const flow = flowStore.get(state);
+    let flow = flowStore.get(state);
+    const db = oauthFlowDb();
+    if (db) {
+        await ensureOauthFlowTable(db);
+        const stored = await db.prepare(`SELECT code_verifier, device_json, created_at FROM ${oauthFlowTable()} WHERE state = ?`).bind(state).first();
+        if (stored && Date.now() - stored.created_at <= FLOW_TTL_MS) {
+            flow = { codeVerifier: stored.code_verifier, device: JSON.parse(stored.device_json || 'null') };
+        }
+        await db.prepare(`DELETE FROM ${oauthFlowTable()} WHERE state = ?`).bind(state).run();
+    }
     if (!flow) {
         throw new Error('Kinde state not found or expired — please sign in again.');
     }
